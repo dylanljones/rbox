@@ -10,7 +10,9 @@ use rbox::core::models::Track;
 use rbox::masterdb::enums::PlaylistType;
 use rbox::masterdb::{models::*, MasterDb};
 
+use super::connection::PyConnectionOptions;
 use super::errors::MasterDbError;
+use super::locate::PyLibraryLocation;
 use super::options::PyRekordboxOptions;
 use super::traits::IntoPy;
 
@@ -100,10 +102,7 @@ impl PyMasterDb {
 
     /// Open a selected library without repeating discovery.
     #[classmethod]
-    pub fn from_location(
-        _cls: &Bound<'_, PyType>,
-        location: crate::locate::PyLibraryLocation,
-    ) -> PyResult<Self> {
+    pub fn from_location(_cls: &Bound<'_, PyType>, location: PyLibraryLocation) -> PyResult<Self> {
         Ok(Self {
             db: MasterDb::from_location(&location.into()).map_err(db_error)?,
         })
@@ -114,6 +113,63 @@ impl PyMasterDb {
     fn open(_cls: &Bound<'_, PyType>) -> PyResult<Self> {
         let db = MasterDb::open().map_err(db_error)?;
         Ok(PyMasterDb { db })
+    }
+
+    /// Open an existing master database with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn new_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        path: &str,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            db: MasterDb::new_with_open_options(path, &open_options).map_err(db_error)?,
+        })
+    }
+
+    /// Open library paths from RekordboxOptions with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn from_options_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        options: PyRekordboxOptions,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            db: MasterDb::from_options_with_open_options(&options.inner, &open_options)
+                .map_err(db_error)?,
+        })
+    }
+
+    /// Open a selected library with SQL connection options, without rediscovery.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn from_location_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        location: PyLibraryLocation,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            db: MasterDb::from_location_with_open_options(&location.into(), &open_options)
+                .map_err(db_error)?,
+        })
+    }
+
+    /// Discover and open the default master database with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn open_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            db: MasterDb::open_with_open_options(&open_options).map_err(db_error)?,
+        })
     }
 
     /// Sets the unsafe writes flag for the database.

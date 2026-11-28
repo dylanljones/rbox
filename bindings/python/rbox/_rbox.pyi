@@ -132,6 +132,66 @@ class _RustMutableMapping:
 
 # ---- Options  -------------------------------------------------------------------------------------
 
+class OpenMode:
+    """SQL access mode; file creation requires ReadWriteCreate."""
+
+    ReadOnly: OpenMode
+    ReadWrite: OpenMode
+    ReadWriteCreate: OpenMode
+
+class JournalMode:
+    """SQL journal policy; read-only connections require Preserve."""
+
+    Preserve: JournalMode
+    Delete: JournalMode
+    Truncate: JournalMode
+    Persist: JournalMode
+    Wal: JournalMode
+
+class Synchronous:
+    """Synchronization policy for writable SQL connections."""
+
+    Normal: Synchronous
+    Full: Synchronous
+    Extra: Synchronous
+
+class ConnectionOptions:
+    """SQL connection settings copied by handlers when opening a database."""
+
+    open_mode: OpenMode
+    key: Optional[str]
+    busy_timeout_ms: int
+    """Lock timeout in whole milliseconds, from 0 to 2147483647; defaults to 5000."""
+    foreign_keys: bool
+    journal_mode: JournalMode
+    synchronous: Synchronous
+    fullfsync: bool
+    read_uncommitted: bool
+
+    def __init__(
+        self,
+        *,
+        open_mode: Optional[OpenMode] = None,
+        key: Optional[str] = None,
+        busy_timeout_ms: Optional[int] = None,
+        foreign_keys: Optional[bool] = None,
+        journal_mode: Optional[JournalMode] = None,
+        synchronous: Optional[Synchronous] = None,
+        fullfsync: Optional[bool] = None,
+        read_uncommitted: Optional[bool] = None,
+    ) -> None:
+        """Use Rust defaults for omitted settings. Invalid combinations fail when opening."""
+        ...
+
+    @staticmethod
+    def for_export() -> ConnectionOptions:
+        """Options for file creation with ReadWriteCreate and Delete journaling."""
+        ...
+
+    def __repr__(self) -> str:
+        """Display settings with the SQLCipher passphrase redacted."""
+        ...
+
 class RekordboxOptions:
     def __init__(self, db_path: str, analysis_root: str, settings_root: str) -> "RekordboxOptions":
         """Creates a new `RekordboxOptions` instance."""
@@ -168,15 +228,15 @@ class FileType(enum.IntEnum):
     INVALID: FileType
     MP3: FileType
     MP4: FileType
-    ALAC: FileType
-    FLAC: FileType
     M4A: FileType
+    FLAC: FileType
+    ALAC: FileType
     WAV: FileType
     AIFF: FileType
-    StreamApple: FileType
     VIDEO: FileType
-    AAC: FileType
-    AIF: FileType
+    StreamBeatport: FileType
+    StreamTidal: FileType
+    StreamApple: FileType
 
     def __int__(self) -> int: ...
     def __repr__(self) -> str: ...
@@ -2176,9 +2236,28 @@ class PyDjmdPlaylistTreeNode:
 
 class PyMasterDb:
     @classmethod
+    def new_with_open_options(cls, path: str, open_options: ConnectionOptions) -> "PyMasterDb":
+        """Open an existing file with explicit SQL connection options."""
+        ...
+
+    @classmethod
+    def from_options_with_open_options(
+        cls, options: RekordboxOptions, open_options: ConnectionOptions
+    ) -> "PyMasterDb": ...
+    @classmethod
+    def from_location_with_open_options(
+        cls, location: LibraryLocation, open_options: ConnectionOptions
+    ) -> "PyMasterDb": ...
+    @classmethod
+    def open_with_open_options(cls, open_options: ConnectionOptions) -> "PyMasterDb":
+        """Discover and open the default library with explicit SQL connection options."""
+        ...
+
+    @classmethod
     def from_location(cls, location: LibraryLocation) -> "PyMasterDb":
         """Open a located library, rechecking availability without repeating discovery."""
         ...
+
     def __init__(self, path: str) -> "PyMasterDb":
         """Open a Rekordbox database specified by path."""
         ...
@@ -3624,6 +3703,30 @@ class NewSort(_RustMutableMapping):
     """A flag if the item is selected as a sub-column"""
 
 class PyOneLibrary:
+    @classmethod
+    def new_with_open_options(cls, directory: str, open_options: ConnectionOptions) -> "PyOneLibrary":
+        """Open exportLibrary.db in a directory with explicit SQL connection options."""
+        ...
+
+    @classmethod
+    def from_path_with_open_options(cls, path: str, open_options: ConnectionOptions) -> "PyOneLibrary":
+        """Open an existing file with explicit SQL connection options."""
+        ...
+
+    @classmethod
+    def create_with_open_options(
+        cls, path: str, my_tag_master_dbid: int, open_options: ConnectionOptions
+    ) -> "PyOneLibrary":
+        """Initialize a file; creating a missing file requires ReadWriteCreate."""
+        ...
+
+    @classmethod
+    def create_if_not_exists_with_open_options(
+        cls, path: str, my_tag_master_dbid: int, open_options: ConnectionOptions
+    ) -> "PyOneLibrary":
+        """Create or open a database, preserving existing properties."""
+        ...
+
     def get_tracks(self) -> List[Track]:
         """Load shared tracks with resolved names and unsigned numeric IDs."""
         ...

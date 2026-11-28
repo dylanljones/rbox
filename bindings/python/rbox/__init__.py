@@ -5,7 +5,7 @@
 
 from types import ModuleType as _ModuleType
 
-from . import core, rbxml
+from . import core, db, rbxml
 from ._rbox import (
     AnlzError,
     DeviceLibraryError,
@@ -43,6 +43,7 @@ from .core import (
     rekordbox_agent_app_dir,
     rekordbox_app_dir,
 )
+from .db import ConnectionOptions, JournalMode, OpenMode, Synchronous
 from .devlib import DeviceLibrary
 from .masterdb import MasterDb
 from .onelib import OneLibrary

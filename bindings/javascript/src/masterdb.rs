@@ -10,6 +10,8 @@ use rbox::masterdb::enums::PlaylistType;
 use rbox::masterdb::{models::*, MasterDb};
 
 use super::anlz::JsAnlzPaths;
+use super::connection::JsConnectionOptions;
+use super::locate::LibraryLocation;
 use super::models::Track;
 use super::options::JsRekordboxOptions;
 
@@ -88,7 +90,7 @@ impl JsMasterDb {
 
     /// Open a selected library without repeating discovery.
     #[napi(factory)]
-    pub fn from_location(location: crate::locate::LibraryLocation) -> Result<Self> {
+    pub fn from_location(location: LibraryLocation) -> Result<Self> {
         Ok(Self {
             db: MasterDb::from_location(&location.into()).map_err(crate::util::binding_error)?,
         })
@@ -99,6 +101,55 @@ impl JsMasterDb {
     pub fn open() -> Result<Self> {
         Ok(JsMasterDb {
             db: MasterDb::open().map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Open an existing master database with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn new_with_open_options(path: String, open_options: JsConnectionOptions) -> Result<Self> {
+        Ok(Self {
+            db: MasterDb::new_with_open_options(path, &open_options.try_into()?)
+                .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Open library paths from RekordboxOptions with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn from_options_with_open_options(
+        options: &JsRekordboxOptions,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            db: MasterDb::from_options_with_open_options(&options.inner, &open_options.try_into()?)
+                .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Open a selected library with SQL connection options, without rediscovery.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn from_location_with_open_options(
+        location: LibraryLocation,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            db: MasterDb::from_location_with_open_options(
+                &location.into(),
+                &open_options.try_into()?,
+            )
+            .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Discover and open the default master database with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn open_with_open_options(open_options: JsConnectionOptions) -> Result<Self> {
+        Ok(Self {
+            db: MasterDb::open_with_open_options(&open_options.try_into()?)
+                .map_err(crate::util::binding_error)?,
         })
     }
 

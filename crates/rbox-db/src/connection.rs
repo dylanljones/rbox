@@ -23,6 +23,11 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
+#[cfg(feature = "napi")]
+use napi_derive::napi;
+#[cfg(feature = "pyo3")]
+use pyo3::prelude::*;
+
 use crate::error::{Error, Result};
 
 /// SQLite connection used by the database model APIs.
@@ -33,6 +38,8 @@ pub type DbPool = Pool<ConnectionManager<DbConn>>;
 
 /// Whether opening a database permits writes or creation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "pyo3", pyclass(from_py_object, eq, eq_int))]
+#[cfg_attr(feature = "napi", napi)]
 pub enum OpenMode {
     /// Open an existing database for reading only.
     ReadOnly,
@@ -49,6 +56,8 @@ pub enum OpenMode {
 /// changes. Connection-local rollback modes still need setting on each handle.
 /// Read-only connections must use [`JournalMode::Preserve`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "pyo3", pyclass(from_py_object, eq, eq_int))]
+#[cfg_attr(feature = "napi", napi)]
 pub enum JournalMode {
     /// Leave the existing journal mode unchanged.
     #[default]
@@ -65,6 +74,8 @@ pub enum JournalMode {
 
 /// Synchronization policy for writable connections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "pyo3", pyclass(from_py_object, eq, eq_int))]
+#[cfg_attr(feature = "napi", napi)]
 pub enum Synchronous {
     /// Reduce synchronization overhead. In WAL mode, power loss can undo commits.
     Normal,

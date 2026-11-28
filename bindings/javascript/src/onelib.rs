@@ -3,11 +3,13 @@
 
 //! JavaScript OneLibrary handler and database operations.
 
-use crate::models::Track;
 use napi::Result;
 use napi_derive::napi;
 use rbox::core::HistoryType;
 use rbox::onelib::{models::*, OneLibrary};
+
+use crate::connection::JsConnectionOptions;
+use crate::models::Track;
 
 #[napi(js_name = "OneLibrary")]
 pub struct JsOneLibrary {
@@ -83,6 +85,68 @@ impl JsOneLibrary {
         Ok(Self {
             inner: OneLibrary::create_if_not_exists(path.as_str(), my_tag_master_dbid)
                 .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Open exportLibrary.db in a directory with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn new_with_open_options(
+        directory: String,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            inner: OneLibrary::new_with_open_options(directory, &open_options.try_into()?)
+                .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Open an existing OneLibrary file with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn from_path_with_open_options(
+        path: String,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            inner: OneLibrary::from_path_with_open_options(path, &open_options.try_into()?)
+                .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Initialize a OneLibrary file. Creating a missing file requires ReadWriteCreate.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn create_with_open_options(
+        path: String,
+        my_tag_master_dbid: i64,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            inner: OneLibrary::create_with_open_options(
+                path,
+                my_tag_master_dbid,
+                &open_options.try_into()?,
+            )
+            .map_err(crate::util::binding_error)?,
+        })
+    }
+
+    /// Create or open a OneLibrary file with SQL options, preserving existing properties.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn create_if_not_exists_with_open_options(
+        path: String,
+        my_tag_master_dbid: i64,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            inner: OneLibrary::create_if_not_exists_with_open_options(
+                path,
+                my_tag_master_dbid,
+                &open_options.try_into()?,
+            )
+            .map_err(crate::util::binding_error)?,
         })
     }
 

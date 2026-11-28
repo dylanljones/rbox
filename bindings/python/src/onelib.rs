@@ -9,6 +9,7 @@ use rbox::core::Track;
 use rbox::onelib::HistoryType;
 use rbox::onelib::{models::*, OneLibrary};
 
+use super::connection::PyConnectionOptions;
 use super::errors::OneLibraryError;
 
 #[inline]
@@ -73,6 +74,71 @@ impl PyOneLibrary {
     ) -> PyResult<Self> {
         let inner = OneLibrary::create_if_not_exists(path, my_tag_master_dbid).map_err(db_error)?;
         Ok(PyOneLibrary { inner })
+    }
+
+    /// Open exportLibrary.db in a directory with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn new_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        directory: &str,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            inner: OneLibrary::new_with_open_options(directory, &open_options).map_err(db_error)?,
+        })
+    }
+
+    /// Open an existing OneLibrary file with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn from_path_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        path: &str,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            inner: OneLibrary::from_path_with_open_options(path, &open_options)
+                .map_err(db_error)?,
+        })
+    }
+
+    /// Initialize a OneLibrary file. Creating a missing file requires ReadWriteCreate.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn create_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        path: &str,
+        my_tag_master_dbid: i64,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            inner: OneLibrary::create_with_open_options(path, my_tag_master_dbid, &open_options)
+                .map_err(db_error)?,
+        })
+    }
+
+    /// Create or open a OneLibrary file with SQL options, preserving existing properties.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[classmethod]
+    pub fn create_if_not_exists_with_open_options(
+        _cls: &Bound<'_, PyType>,
+        path: &str,
+        my_tag_master_dbid: i64,
+        open_options: PyRef<'_, PyConnectionOptions>,
+    ) -> PyResult<Self> {
+        let open_options = (&*open_options).into();
+        Ok(Self {
+            inner: OneLibrary::create_if_not_exists_with_open_options(
+                path,
+                my_tag_master_dbid,
+                &open_options,
+            )
+            .map_err(db_error)?,
+        })
     }
 
     /// Load a detached album snapshot with all supported direct relationships.
