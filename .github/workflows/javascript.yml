@@ -35,6 +35,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             docker: ghcr.io/napi-rs/napi-rs/nodejs-rust:lts-debian
             build: |
+              export RUSTUP_HOME=/tmp/rbox-rustup
               rustup toolchain install stable --profile minimal &&
               RUSTUP_TOOLCHAIN=stable yarn build --target x86_64-unknown-linux-gnu
           - host: macos-latest
