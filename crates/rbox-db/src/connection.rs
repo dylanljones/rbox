@@ -89,9 +89,9 @@ pub enum Synchronous {
 /// Configuration to apply consistently to direct and pooled connections.
 ///
 /// Defaults preserve the journal mode, enable foreign keys, wait up to five seconds
-/// for locks, and disable dirty reads. Writable connections use EXTRA synchronization
-/// and, on macOS, full filesystem synchronization. Cache sizes, page sizes, temporary
-/// storage, and cipher compatibility settings are left to the backend or format.
+/// for locks, and disable dirty reads. Writable connections use EXTRA synchronization.
+/// Full filesystem synchronization is disabled by default. Cache sizes, page sizes,
+/// temporary storage, and cipher compatibility settings are left to the backend or format.
 ///
 /// The key must be applied before reading the database, and the busy timeout before
 /// operations that may need locks. A schema read is required to validate decryption.
@@ -207,7 +207,8 @@ impl ConnectionOptions {
         self
     }
 
-    /// Enable or disable full filesystem synchronization where supported (macOS). Defaults to `true` on macOS and `false` elsewhere.
+    /// Enable or disable full filesystem synchronization where supported (macOS).
+    /// Defaults to `false` on all platforms.
     pub fn fullfsync(&mut self, fullfsync: bool) -> &mut Self {
         self.fullfsync = fullfsync;
         self

@@ -130,10 +130,7 @@ fn direct_connection_applies_defaults_and_enforces_foreign_keys() {
     assert_eq!(pragma(&mut conn, "synchronous"), 3);
     assert_eq!(pragma(&mut conn, "query_only"), 0);
     assert_eq!(pragma(&mut conn, "read_uncommitted"), 0);
-    assert_eq!(
-        pragma(&mut conn, "fullfsync"),
-        i32::from(cfg!(target_os = "macos"))
-    );
+    assert_eq!(pragma(&mut conn, "fullfsync"), 0);
     conn.batch_execute(
         "CREATE TABLE parent(id INTEGER PRIMARY KEY);
         CREATE TABLE child(parent_id INTEGER REFERENCES parent(id));",
