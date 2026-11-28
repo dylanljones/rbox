@@ -35,6 +35,8 @@ jobs:
             target: x86_64-unknown-linux-gnu
             docker: ghcr.io/napi-rs/napi-rs/nodejs-rust:lts-debian
             build: |
+              # Install fresh to avoid OverlayFS rename failures on the image's toolchain.
+              export RUSTUP_HOME=/tmp/rbox-rustup
               rustup toolchain install stable --profile minimal &&
               RUSTUP_TOOLCHAIN=stable yarn build --target x86_64-unknown-linux-gnu
           - host: macos-latest
