@@ -2235,6 +2235,10 @@ class PyDjmdPlaylistTreeNode:
     children: List[PyDjmdPlaylistTreeNode]
 
 class PyMasterDb:
+    def close(self) -> None:
+        """Release the connection pool. Repeated closes are harmless; later operations raise MasterDbError."""
+        ...
+
     @classmethod
     def new_with_open_options(cls, path: str, open_options: ConnectionOptions) -> "PyMasterDb":
         """Open an existing file with explicit SQL connection options."""
@@ -3703,6 +3707,10 @@ class NewSort(_RustMutableMapping):
     """A flag if the item is selected as a sub-column"""
 
 class PyOneLibrary:
+    def close(self) -> None:
+        """Release the connection pool. Repeated closes are harmless; later operations raise OneLibraryError."""
+        ...
+
     @classmethod
     def new_with_open_options(cls, directory: str, open_options: ConnectionOptions) -> "PyOneLibrary":
         """Open exportLibrary.db in a directory with explicit SQL connection options."""

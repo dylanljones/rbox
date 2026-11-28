@@ -15,7 +15,7 @@
 //! use rbox_masterdb::MasterDb;
 //!
 //! // Open the default Rekordbox database
-//! let mut db = MasterDb::open().unwrap();
+//! let db = MasterDb::open().unwrap();
 //!
 //! // Query all playlists
 //! let playlists = db.get_playlists().unwrap();
@@ -55,6 +55,11 @@ use crate::models::*;
 use crate::playlist_xml::MasterPlaylistXml;
 use crate::smart_list::SmartList;
 
+/// Master database access through a shared connection pool.
+///
+/// Queries and database writes borrow the handler immutably, checking out a
+/// mutable connection for each operation. Only changing handler configuration,
+/// such as [`Self::set_unsafe_writes`], requires a mutable handler reference.
 #[derive(Clone, Debug)]
 pub struct MasterDb {
     /// A connection pool used for interacting with the database.
@@ -279,13 +284,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let registries = db.get_agent_registries().unwrap();
     /// for registry in registries {
     ///     println!("{:?}", registry);
     /// }
     /// ```
-    pub fn get_agent_registries(&mut self) -> Result<Vec<AgentRegistry>> {
+    pub fn get_agent_registries(&self) -> Result<Vec<AgentRegistry>> {
         let mut conn = self.pool.get()?;
         Ok(AgentRegistry::all(&mut conn)?)
     }
@@ -305,14 +310,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let registry = db.get_agent_registry_by_id("some_id").unwrap();
     /// match registry {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_agent_registry_by_id(&mut self, id: &str) -> Result<Option<AgentRegistry>> {
+    pub fn get_agent_registry_by_id(&self, id: &str) -> Result<Option<AgentRegistry>> {
         let mut conn = self.pool.get()?;
         Ok(AgentRegistry::find(&mut conn, id)?)
     }
@@ -329,11 +334,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let local_usn = db.get_local_usn().unwrap();
     /// println!("Local USN: {}", local_usn);
     /// ```
-    pub fn get_local_usn(&mut self) -> Result<i32> {
+    pub fn get_local_usn(&self) -> Result<i32> {
         let mut conn = self.pool.get()?;
         Ok(AgentRegistry::local_usn(&mut conn)?)
     }
@@ -352,13 +357,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let registries = db.get_cloud_agent_registries().unwrap();
     /// for registry in registries {
     ///     println!("{:?}", registry);
     /// }
     /// ```
-    pub fn get_cloud_agent_registries(&mut self) -> Result<Vec<CloudAgentRegistry>> {
+    pub fn get_cloud_agent_registries(&self) -> Result<Vec<CloudAgentRegistry>> {
         let mut conn = self.pool.get()?;
         Ok(CloudAgentRegistry::all(&mut conn)?)
     }
@@ -378,17 +383,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let registry = db.get_cloud_agent_registry_by_id("some_id").unwrap();
     /// match registry {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_cloud_agent_registry_by_id(
-        &mut self,
-        id: &str,
-    ) -> Result<Option<CloudAgentRegistry>> {
+    pub fn get_cloud_agent_registry_by_id(&self, id: &str) -> Result<Option<CloudAgentRegistry>> {
         let mut conn = self.pool.get()?;
         Ok(CloudAgentRegistry::find(&mut conn, id)?)
     }
@@ -407,13 +409,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let active_censors = db.get_content_active_censors().unwrap();
     /// for censor in active_censors {
     ///     println!("{:?}", censor);
     /// }
     /// ```
-    pub fn get_content_active_censors(&mut self) -> Result<Vec<ContentActiveCensor>> {
+    pub fn get_content_active_censors(&self) -> Result<Vec<ContentActiveCensor>> {
         let mut conn = self.pool.get()?;
         Ok(ContentActiveCensor::all(&mut conn)?)
     }
@@ -433,17 +435,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let active_censor = db.get_content_active_censor_by_id("some_id").unwrap();
     /// match active_censor {
     ///     Some(censor) => println!("{:?}", censor),
     ///     None => println!("No active censor found for the given ID"),
     /// }
     /// ```
-    pub fn get_content_active_censor_by_id(
-        &mut self,
-        id: &str,
-    ) -> Result<Option<ContentActiveCensor>> {
+    pub fn get_content_active_censor_by_id(&self, id: &str) -> Result<Option<ContentActiveCensor>> {
         let mut conn = self.pool.get()?;
         Ok(ContentActiveCensor::find(&mut conn, id)?)
     }
@@ -461,13 +460,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let cues = db.get_content_cues().unwrap();
     /// for cue in cues {
     ///     println!("{:?}", cue);
     /// }
     /// ```
-    pub fn get_content_cues(&mut self) -> Result<Vec<ContentCue>> {
+    pub fn get_content_cues(&self) -> Result<Vec<ContentCue>> {
         let mut conn = self.pool.get()?;
         Ok(ContentCue::all(&mut conn)?)
     }
@@ -487,14 +486,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let cue = db.get_content_cue_by_id("some_id").unwrap();
     /// match cue {
     ///     Some(cue) => println!("{:?}", cue),
     ///     None => println!("No cue found for the given ID"),
     /// }
     /// ```
-    pub fn get_content_cue_by_id(&mut self, id: &str) -> Result<Option<ContentCue>> {
+    pub fn get_content_cue_by_id(&self, id: &str) -> Result<Option<ContentCue>> {
         let mut conn = self.pool.get()?;
         Ok(ContentCue::find(&mut conn, id)?)
     }
@@ -512,13 +511,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let files = db.get_content_files().unwrap();
     /// for file in files {
     ///     println!("{:?}", file);
     /// }
     /// ```
-    pub fn get_content_files(&mut self) -> Result<Vec<ContentFile>> {
+    pub fn get_content_files(&self) -> Result<Vec<ContentFile>> {
         let mut conn = self.pool.get()?;
         Ok(ContentFile::all(&mut conn)?)
     }
@@ -538,14 +537,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let file = db.get_content_file_by_id("some_id").unwrap();
     /// match file {
     ///     Some(file) => println!("{:?}", file),
     ///     None => println!("No file found for the given ID"),
     /// }
     /// ```
-    pub fn get_content_file_by_id(&mut self, id: &str) -> Result<Option<ContentFile>> {
+    pub fn get_content_file_by_id(&self, id: &str) -> Result<Option<ContentFile>> {
         let mut conn = self.pool.get()?;
         Ok(ContentFile::find(&mut conn, id)?)
     }
@@ -563,13 +562,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let active_censors = db.get_active_censors().unwrap();
     /// for censor in active_censors {
     ///     println!("{:?}", censor);
     /// }
     /// ```
-    pub fn get_active_censors(&mut self) -> Result<Vec<DjmdActiveCensor>> {
+    pub fn get_active_censors(&self) -> Result<Vec<DjmdActiveCensor>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdActiveCensor::all(&mut conn)?)
     }
@@ -589,14 +588,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let active_censor = db.get_active_censor_by_id("some_id").unwrap();
     /// match active_censor {
     ///     Some(censor) => println!("{:?}", censor),
     ///     None => println!("No active censor found for the given ID"),
     /// }
     /// ```
-    pub fn get_active_censor_by_id(&mut self, id: &str) -> Result<Option<DjmdActiveCensor>> {
+    pub fn get_active_censor_by_id(&self, id: &str) -> Result<Option<DjmdActiveCensor>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdActiveCensor::find(&mut conn, id)?)
     }
@@ -628,13 +627,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let albums = db.get_albums().unwrap();
     /// for album in albums {
     ///     println!("{:?}", album);
     /// }
     /// ```
-    pub fn get_albums(&mut self) -> Result<Vec<DjmdAlbum>> {
+    pub fn get_albums(&self) -> Result<Vec<DjmdAlbum>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdAlbum::all(&mut conn)?)
     }
@@ -654,14 +653,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let album = db.get_album_by_id("some_id").unwrap();
     /// match album {
     ///     Some(album) => println!("{:?}", album),
     ///     None => println!("No album found for the given ID"),
     /// }
     /// ```
-    pub fn get_album_by_id(&mut self, id: &str) -> Result<Option<DjmdAlbum>> {
+    pub fn get_album_by_id(&self, id: &str) -> Result<Option<DjmdAlbum>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdAlbum::find(&mut conn, id)?)
     }
@@ -682,14 +681,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let album = db.get_album_by_name("Album Name").unwrap();
     /// match album {
     ///     Some(album) => println!("{:?}", album),
     ///     None => println!("No album found for the given name"),
     /// }
     /// ```
-    pub fn get_album_by_name(&mut self, name: &str) -> Result<Option<DjmdAlbum>> {
+    pub fn get_album_by_name(&self, name: &str) -> Result<Option<DjmdAlbum>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdAlbum::find_by_name(&mut conn, name)?)
     }
@@ -709,12 +708,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let item = NewDjmdAlbum::new("name");
     /// let album = db.insert_album(item).unwrap();
     /// println!("{:?}", album);
     /// ```
-    pub fn insert_album(&mut self, item: NewDjmdAlbum) -> Result<DjmdAlbum> {
+    pub fn insert_album(&self, item: NewDjmdAlbum) -> Result<DjmdAlbum> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.insert(&mut conn)?)
@@ -738,7 +737,7 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let album = db.create_album(
     ///     "Album Name".to_string(),
     ///     Some("ArtistID".to_string()),
@@ -748,7 +747,7 @@ impl MasterDb {
     /// println!("{:?}", album);
     /// ```
     pub fn create_album(
-        &mut self,
+        &self,
         name: String,
         artist_id: Option<String>,
         image_path: Option<String>,
@@ -777,7 +776,7 @@ impl MasterDb {
     /// # Errors
     /// * Returns an error if the album cannot be inserted or retrieved.
     ///
-    fn create_album_if_not_exists(&mut self, name: &str) -> Result<DjmdAlbum> {
+    fn create_album_if_not_exists(&self, name: &str) -> Result<DjmdAlbum> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdAlbum::new(name.to_string());
@@ -787,7 +786,7 @@ impl MasterDb {
     /// Updates an existing `djmdAlbum` entry in the database.
     ///
     /// # Arguments
-    /// * `item` - A mutable reference to the [`DjmdAlbum`] object to be updated.
+    /// * `item` - A reference to the [`DjmdAlbum`] object to be updated.
     ///
     /// # Returns
     /// The updated [`DjmdAlbum`] object if successful, or an error.
@@ -807,13 +806,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let mut album = db.get_album_by_id("some_id").unwrap().unwrap();
     /// album.name = "New Album Name".to_string();
-    /// let updated_album = db.update_album(&mut album).unwrap();
+    /// let updated_album = db.update_album(&album).unwrap();
     /// println!("{:?}", updated_album);
     /// ```
-    pub fn update_album(&mut self, item: &mut DjmdAlbum) -> Result<DjmdAlbum> {
+    pub fn update_album(&self, item: &DjmdAlbum) -> Result<DjmdAlbum> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.clone().update(&mut conn)?)
@@ -839,11 +838,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_album("album_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_album(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_album(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdAlbum::delete(&mut conn, id)?)
@@ -862,13 +861,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let artists = db.get_artists().unwrap();
     /// for artist in artists {
     ///     println!("{:?}", artist);
     /// }
     /// ```
-    pub fn get_artists(&mut self) -> Result<Vec<DjmdArtist>> {
+    pub fn get_artists(&self) -> Result<Vec<DjmdArtist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdArtist::all(&mut conn)?)
     }
@@ -888,14 +887,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let artist = db.get_artist_by_id("some_id").unwrap();
     /// match artist {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_artist_by_id(&mut self, id: &str) -> Result<Option<DjmdArtist>> {
+    pub fn get_artist_by_id(&self, id: &str) -> Result<Option<DjmdArtist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdArtist::find(&mut conn, id)?)
     }
@@ -916,14 +915,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let artist = db.get_artist_by_name("Artist Name").unwrap();
     /// match artist {
     ///     Some(artist) => println!("{:?}", artist),
     ///     None => println!("No artist found for the given name"),
     /// }
     /// ```
-    pub fn get_artist_by_name(&mut self, name: &str) -> Result<Option<DjmdArtist>> {
+    pub fn get_artist_by_name(&self, name: &str) -> Result<Option<DjmdArtist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdArtist::find_by_name(&mut conn, name)?)
     }
@@ -943,12 +942,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let item = NewDjmdArtist::new("name");
     /// let album = db.insert_artist(item).unwrap();
     /// println!("{:?}", album);
     /// ```
-    pub fn insert_artist(&mut self, item: NewDjmdArtist) -> Result<DjmdArtist> {
+    pub fn insert_artist(&self, item: NewDjmdArtist) -> Result<DjmdArtist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.insert(&mut conn)?)
@@ -969,11 +968,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let artist = db.create_artist("Artist Name".to_string()).unwrap();
     /// println!("{:?}", artist);
     /// ```
-    pub fn create_artist(&mut self, name: String) -> Result<DjmdArtist> {
+    pub fn create_artist(&self, name: String) -> Result<DjmdArtist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdArtist::new(name);
@@ -991,7 +990,7 @@ impl MasterDb {
     /// # Errors
     /// * Returns an error if the artist cannot be inserted or retrieved.
     ///
-    fn create_artist_if_not_exists(&mut self, name: &str) -> Result<DjmdArtist> {
+    fn create_artist_if_not_exists(&self, name: &str) -> Result<DjmdArtist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdArtist::new(name.to_string());
@@ -1001,7 +1000,7 @@ impl MasterDb {
     /// Updates an existing `djmdArtist` entry in the database.
     ///
     /// # Arguments
-    /// * `item` - A mutable reference to the [`DjmdArtist`] object to be updated.
+    /// * `item` - A reference to the [`DjmdArtist`] object to be updated.
     ///
     /// # Returns
     /// The updated [`DjmdArtist`] object if successful, or an error.
@@ -1021,13 +1020,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let mut artist = db.get_artist_by_id("some_id").unwrap().unwrap();
     /// artist.name = "New Artist Name".to_string();
-    /// let updated_artist = db.update_artist(&mut artist).unwrap();
+    /// let updated_artist = db.update_artist(&artist).unwrap();
     /// println!("{:?}", updated_artist);
     /// ```
-    pub fn update_artist(&mut self, item: &mut DjmdArtist) -> Result<DjmdArtist> {
+    pub fn update_artist(&self, item: &DjmdArtist) -> Result<DjmdArtist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.clone().update(&mut conn)?)
@@ -1054,11 +1053,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_artist("artist_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_artist(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_artist(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdArtist::delete(&mut conn, id)?)
@@ -1077,13 +1076,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let categories = db.get_categories().unwrap();
     /// for category in categories {
     ///     println!("{:?}", category);
     /// }
     /// ```
-    pub fn get_categories(&mut self) -> Result<Vec<DjmdCategory>> {
+    pub fn get_categories(&self) -> Result<Vec<DjmdCategory>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdCategory::all(&mut conn)?)
     }
@@ -1103,14 +1102,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let category = db.get_category_by_id("some_id").unwrap();
     /// match category {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_category_by_id(&mut self, id: &str) -> Result<Option<DjmdCategory>> {
+    pub fn get_category_by_id(&self, id: &str) -> Result<Option<DjmdCategory>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdCategory::find(&mut conn, id)?)
     }
@@ -1128,13 +1127,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let colors = db.get_colors().unwrap();
     /// for color in colors {
     ///     println!("{:?}", color);
     /// }
     /// ```
-    pub fn get_colors(&mut self) -> Result<Vec<DjmdColor>> {
+    pub fn get_colors(&self) -> Result<Vec<DjmdColor>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdColor::all(&mut conn)?)
     }
@@ -1154,14 +1153,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let color = db.get_color_by_id("some_id").unwrap();
     /// match color {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_color_by_id(&mut self, id: &str) -> Result<Option<DjmdColor>> {
+    pub fn get_color_by_id(&self, id: &str) -> Result<Option<DjmdColor>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdColor::find(&mut conn, id)?)
     }
@@ -1179,13 +1178,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let contents = db.get_contents().unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_contents(&mut self) -> Result<Vec<DjmdContent>> {
+    pub fn get_contents(&self) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdContent::all(&mut conn)?)
     }
@@ -1205,14 +1204,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let content = db.get_content_by_id("some_id").unwrap();
     /// match content {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_content_by_id(&mut self, id: &str) -> Result<Option<DjmdContent>> {
+    pub fn get_content_by_id(&self, id: &str) -> Result<Option<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdContent::find(&mut conn, id)?)
     }
@@ -1351,13 +1350,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let contents = db.get_contents_by_ids(&["id1", "id2"]).unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_contents_by_ids(&mut self, ids: &[&str]) -> Result<Vec<DjmdContent>> {
+    pub fn get_contents_by_ids(&self, ids: &[&str]) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdContent::by_ids(&mut conn, ids)?)
     }
@@ -1377,14 +1376,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let content = db.get_content_by_path("/music/track.mp3").unwrap();
     /// match content {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given path"),
     /// }
     /// ```
-    pub fn get_content_by_path(&mut self, path: &str) -> Result<Option<DjmdContent>> {
+    pub fn get_content_by_path(&self, path: &str) -> Result<Option<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdContent::find_by_path(&mut conn, path)?)
     }
@@ -1400,7 +1399,7 @@ impl MasterDb {
     /// # Errors
     /// * Returns an error if the share directory is not set or the path cannot be resolved.
     ///
-    fn get_content_analysis_data_path(&mut self, id: &str) -> Result<PathBuf> {
+    fn get_content_analysis_data_path(&self, id: &str) -> Result<PathBuf> {
         let share_dir = match &self.share_dir {
             Some(s) => s,
             None => return Err(Error::InvalidOperation("Share dir not set!".into())),
@@ -1436,11 +1435,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let dir = db.get_content_anlz_dir("some_id").unwrap();
     /// println!("Analysis directory: {:?}", dir);
     /// ```
-    pub fn get_content_anlz_dir(&mut self, id: &str) -> Result<Option<PathBuf>> {
+    pub fn get_content_anlz_dir(&self, id: &str) -> Result<Option<PathBuf>> {
         let anlz_file = self.get_content_analysis_data_path(id)?;
         let root = anlz_file.parent().unwrap();
         Ok(Some(root.to_path_buf()))
@@ -1457,11 +1456,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let paths = db.get_content_anlz_paths("some_id").unwrap();
     /// println!("{:?}", paths);
     /// ```
-    pub fn get_content_anlz_paths(&mut self, id: &str) -> Result<Option<AnlzPaths>> {
+    pub fn get_content_anlz_paths(&self, id: &str) -> Result<Option<AnlzPaths>> {
         let root = self.get_content_anlz_dir(id)?;
         if root.is_none() {
             return Ok(None);
@@ -1480,11 +1479,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let files = db.get_content_anlz_files("some_id").unwrap();
     /// println!("Analysis available: {}", files.is_some());
     /// ```
-    pub fn get_content_anlz_files(&mut self, id: &str) -> Result<Option<AnlzFiles>> {
+    pub fn get_content_anlz_files(&self, id: &str) -> Result<Option<AnlzFiles>> {
         let paths = self.get_content_anlz_paths(id)?;
         if paths.is_none() {
             return Ok(None);
@@ -1513,7 +1512,7 @@ impl MasterDb {
     /// # Errors
     /// Returns an error when writes are disabled, the file or model is invalid,
     /// the path already exists in the database, or the insertion fails.
-    pub fn add_content(&mut self, item: NewDjmdContent) -> Result<DjmdContent> {
+    pub fn add_content(&self, item: NewDjmdContent) -> Result<DjmdContent> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.insert(&mut conn)?)
@@ -1542,16 +1541,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let content = db.create_content("/music/track.mp3").unwrap();
     /// // Update additional fields as needed
     /// // Run "reload tags" in Rekordbox to generate analysis files
     /// println!("{:?}", content);
     /// ```
-    pub fn create_content<P: AsRef<Path> + AsRef<OsStr>>(
-        &mut self,
-        path: P,
-    ) -> Result<DjmdContent> {
+    pub fn create_content<P: AsRef<Path> + AsRef<OsStr>>(&self, path: P) -> Result<DjmdContent> {
         let path = Path::new(&path)
             .to_str()
             .ok_or_else(|| Error::InvalidOperation("Content path is not valid UTF-8".into()))?
@@ -1575,13 +1571,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let mut content = db.get_content_by_id("some_id").unwrap().unwrap();
     /// content.title = Some("New Title".to_string());
     /// let rows_updated = db.update_content(&content).unwrap();
     /// println!("Rows updated: {}", rows_updated);
     /// ```
-    pub fn update_content(&mut self, item: &DjmdContent) -> Result<usize> {
+    pub fn update_content(&self, item: &DjmdContent) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let _ = item.clone().update(&mut conn)?;
@@ -1592,7 +1588,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.album_id] to the corresponding ID of the album.
     /// If the album does not exist yet, a new [DjmdAlbum] row will be created.
-    pub fn update_content_album(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_album(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let album = self.create_album_if_not_exists(name)?;
@@ -1603,7 +1599,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.artist_id] to the corresponding ID of the artist.
     /// If the artist does not exist yet, a new [DjmdArtist] row will be created.
-    pub fn update_content_artist(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_artist(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let artist = self.create_artist_if_not_exists(name)?;
@@ -1616,7 +1612,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.remixer_id] to the corresponding ID of the artist.
     /// If the artist does not exist yet, a new [DjmdArtist] row will be created.
-    pub fn update_content_remixer(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_remixer(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let artist = self.create_artist_if_not_exists(name)?;
@@ -1629,11 +1625,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.org_artist_id] to the corresponding ID of the artist.
     /// If the artist does not exist yet, a new [DjmdArtist] row will be created.
-    pub fn update_content_original_artist(
-        &mut self,
-        content_id: &str,
-        name: &str,
-    ) -> Result<usize> {
+    pub fn update_content_original_artist(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let artist = self.create_artist_if_not_exists(name)?;
@@ -1646,7 +1638,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.composer_id] to the corresponding ID of the artist.
     /// If the artist does not exist yet, a new [DjmdArtist] row will be created.
-    pub fn update_content_composer(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_composer(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let artist = self.create_artist_if_not_exists(name)?;
@@ -1659,7 +1651,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.genre_id] to the corresponding ID of the genre.
     /// If the genre does not exist yet, a new [DjmdGenre] row will be created.
-    pub fn update_content_genre(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_genre(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let genre = self.create_genre_if_not_exists(name)?;
@@ -1670,7 +1662,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.label_id] to the corresponding ID of the label.
     /// If the label does not exist yet, a new [DjmdLabel] row will be created.
-    pub fn update_content_label(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_label(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let label = self.create_label_if_not_exists(name)?;
@@ -1681,7 +1673,7 @@ impl MasterDb {
     ///
     /// Sets the [DjmdContent.key_id] to the corresponding ID of the label.
     /// If the key does not exist yet, a new [DjmdKey] row will be created.
-    pub fn update_content_key(&mut self, content_id: &str, name: &str) -> Result<usize> {
+    pub fn update_content_key(&self, content_id: &str, name: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let key = self.create_key_if_not_exists(name)?;
@@ -1717,11 +1709,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// let mut db = MasterDb::open().unwrap();
+    /// let db = MasterDb::open().unwrap();
     /// let rows_updated = db.update_content_path("content_id", "/new/path/to/file.mp3").unwrap();
     /// println!("Rows updated: {}", rows_updated);
     /// ```
-    pub fn update_content_path(&mut self, content_id: &str, path: &str) -> Result<usize> {
+    pub fn update_content_path(&self, content_id: &str, path: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
 
@@ -1780,11 +1772,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let cues = db.get_cues()?;
     /// # Ok::<(), rbox_masterdb::Error>(())
     /// ```
-    pub fn get_cues(&mut self) -> Result<Vec<DjmdCue>> {
+    pub fn get_cues(&self) -> Result<Vec<DjmdCue>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdCue::all(&mut conn)?)
     }
@@ -1803,11 +1795,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let cue = db.get_cue_by_id("cue_id")?;
     /// # Ok::<(), rbox_masterdb::Error>(())
     /// ```
-    pub fn get_cue_by_id(&mut self, id: &str) -> Result<Option<DjmdCue>> {
+    pub fn get_cue_by_id(&self, id: &str) -> Result<Option<DjmdCue>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdCue::find(&mut conn, id)?)
     }
@@ -1825,11 +1817,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let devices = db.get_devices()?;
     /// # Ok::<(), rbox_masterdb::Error>(())
     /// ```
-    pub fn get_devices(&mut self) -> Result<Vec<DjmdDevice>> {
+    pub fn get_devices(&self) -> Result<Vec<DjmdDevice>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdDevice::all(&mut conn)?)
     }
@@ -1848,11 +1840,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let device = db.get_device_by_id("device_id")?;
     /// # Ok::<(), rbox_masterdb::Error>(())
     /// ```
-    pub fn get_device_by_id(&mut self, id: &str) -> Result<Option<DjmdDevice>> {
+    pub fn get_device_by_id(&self, id: &str) -> Result<Option<DjmdDevice>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdDevice::find(&mut conn, id)?)
     }
@@ -1870,13 +1862,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let genres = db.get_genres().unwrap();
     /// for genre in genres {
     ///     println!("{:?}", genre);
     /// }
     /// ```
-    pub fn get_genres(&mut self) -> Result<Vec<DjmdGenre>> {
+    pub fn get_genres(&self) -> Result<Vec<DjmdGenre>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdGenre::all(&mut conn)?)
     }
@@ -1896,14 +1888,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let genre = db.get_genre_by_id("some_id").unwrap();
     /// match genre {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_genre_by_id(&mut self, id: &str) -> Result<Option<DjmdGenre>> {
+    pub fn get_genre_by_id(&self, id: &str) -> Result<Option<DjmdGenre>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdGenre::find(&mut conn, id)?)
     }
@@ -1924,14 +1916,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let genre = db.get_genre_by_name("Genre Name").unwrap();
     /// match genre {
     ///     Some(genre) => println!("{:?}", genre),
     ///     None => println!("No genre found for the given name"),
     /// }
     /// ```
-    pub fn get_genre_by_name(&mut self, name: &str) -> Result<Option<DjmdGenre>> {
+    pub fn get_genre_by_name(&self, name: &str) -> Result<Option<DjmdGenre>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdGenre::find_by_name(&mut conn, name)?)
     }
@@ -1951,12 +1943,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let item = NewDjmdGenre::new("name");
     /// let genre = db.insert_genre(item).unwrap();
     /// println!("{:?}", genre);
     /// ```
-    pub fn insert_genre(&mut self, item: NewDjmdGenre) -> Result<DjmdGenre> {
+    pub fn insert_genre(&self, item: NewDjmdGenre) -> Result<DjmdGenre> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.insert(&mut conn)?)
@@ -1977,11 +1969,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let genre = db.create_genre("Genre Name".to_string()).unwrap();
     /// println!("{:?}", genre);
     /// ```
-    pub fn create_genre(&mut self, name: String) -> Result<DjmdGenre> {
+    pub fn create_genre(&self, name: String) -> Result<DjmdGenre> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdGenre::new(name);
@@ -1999,7 +1991,7 @@ impl MasterDb {
     /// # Errors
     /// * Returns an error if the genre cannot be inserted or retrieved.
     ///
-    fn create_genre_if_not_exists(&mut self, name: &str) -> Result<DjmdGenre> {
+    fn create_genre_if_not_exists(&self, name: &str) -> Result<DjmdGenre> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdGenre::new(name.to_string());
@@ -2009,7 +2001,7 @@ impl MasterDb {
     /// Updates an existing `djmdGenre` entry in the database.
     ///
     /// # Arguments
-    /// * `item` - A mutable reference to the [`DjmdGenre`] object to be updated.
+    /// * `item` - A reference to the [`DjmdGenre`] object to be updated.
     ///
     /// # Returns
     /// The updated [`DjmdGenre`] object if successful, or an error.
@@ -2029,13 +2021,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let mut genre = db.get_genre_by_id("some_id").unwrap().unwrap();
     /// genre.name = "New Genre Name".to_string();
-    /// let updated_genre = db.update_genre(&mut genre).unwrap();
+    /// let updated_genre = db.update_genre(&genre).unwrap();
     /// println!("{:?}", updated_genre);
     /// ```
-    pub fn update_genre(&mut self, item: &mut DjmdGenre) -> Result<DjmdGenre> {
+    pub fn update_genre(&self, item: &DjmdGenre) -> Result<DjmdGenre> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.clone().update(&mut conn)?)
@@ -2061,11 +2053,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_genre("genre_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_genre(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_genre(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdGenre::delete(&mut conn, id)?)
@@ -2084,13 +2076,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let histories = db.get_histories().unwrap();
     /// for history in histories {
     ///     println!("{:?}", history);
     /// }
     /// ```
-    pub fn get_histories(&mut self) -> Result<Vec<DjmdHistory>> {
+    pub fn get_histories(&self) -> Result<Vec<DjmdHistory>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdHistory::all(&mut conn)?)
     }
@@ -2110,14 +2102,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let history = db.get_history_by_id("some_id").unwrap();
     /// match history {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_history_by_id(&mut self, id: &str) -> Result<Option<DjmdHistory>> {
+    pub fn get_history_by_id(&self, id: &str) -> Result<Option<DjmdHistory>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdHistory::find(&mut conn, id)?)
     }
@@ -2136,13 +2128,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let songs = db.get_history_songs("history_id").unwrap();
     /// for song in songs {
     ///     println!("{:?}", song);
     /// }
     /// ```
-    pub fn get_history_songs(&mut self, id: &str) -> Result<Vec<DjmdSongHistory>> {
+    pub fn get_history_songs(&self, id: &str) -> Result<Vec<DjmdSongHistory>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongHistory::by_history_id(&mut conn, id)?)
     }
@@ -2161,13 +2153,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let contents = db.get_history_contents("history_id").unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_history_contents(&mut self, id: &str) -> Result<Vec<DjmdContent>> {
+    pub fn get_history_contents(&self, id: &str) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdHistory::get_contents(&mut conn, id)?)
     }
@@ -2185,13 +2177,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let banklists = db.get_hot_cue_banklists().unwrap();
     /// for banklist in banklists {
     ///     println!("{:?}", banklist);
     /// }
     /// ```
-    pub fn get_hot_cue_banklists(&mut self) -> Result<Vec<DjmdHotCueBanklist>> {
+    pub fn get_hot_cue_banklists(&self) -> Result<Vec<DjmdHotCueBanklist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdHotCueBanklist::all(&mut conn)?)
     }
@@ -2211,14 +2203,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let banklist = db.get_hot_cue_banklist_by_id("some_id").unwrap();
     /// match banklist {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_hot_cue_banklist_by_id(&mut self, id: &str) -> Result<Option<DjmdHotCueBanklist>> {
+    pub fn get_hot_cue_banklist_by_id(&self, id: &str) -> Result<Option<DjmdHotCueBanklist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdHotCueBanklist::find(&mut conn, id)?)
     }
@@ -2237,14 +2229,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let children = db.get_hot_cue_banklist_children("parent_id").unwrap();
     /// for child in children {
     ///     println!("{:?}", child);
     /// }
     /// ```
     pub fn get_hot_cue_banklist_children(
-        &mut self,
+        &self,
         parent_id: &str,
     ) -> Result<Vec<DjmdHotCueBanklist>> {
         let mut conn = self.pool.get()?;
@@ -2265,13 +2257,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let songs = db.get_hot_cue_banklist_songs("banklist_id").unwrap();
     /// for song in songs {
     ///     println!("{:?}", song);
     /// }
     /// ```
-    pub fn get_hot_cue_banklist_songs(&mut self, id: &str) -> Result<Vec<DjmdSongHotCueBanklist>> {
+    pub fn get_hot_cue_banklist_songs(&self, id: &str) -> Result<Vec<DjmdSongHotCueBanklist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongHotCueBanklist::by_hot_cue_banklist_id(
             &mut conn, id,
@@ -2292,13 +2284,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let contents = db.get_hot_cue_banklist_contents("banklist_id").unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_hot_cue_banklist_contents(&mut self, id: &str) -> Result<Vec<DjmdContent>> {
+    pub fn get_hot_cue_banklist_contents(&self, id: &str) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdHotCueBanklist::get_contents(&mut conn, id)?)
     }
@@ -2317,13 +2309,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let cues = db.get_hot_cue_banklist_cues("banklist_id").unwrap();
     /// for cue in cues {
     ///     println!("{:?}", cue);
     /// }
     /// ```
-    pub fn get_hot_cue_banklist_cues(&mut self, id: &str) -> Result<Vec<HotCueBanklistCue>> {
+    pub fn get_hot_cue_banklist_cues(&self, id: &str) -> Result<Vec<HotCueBanklistCue>> {
         let mut conn = self.pool.get()?;
         Ok(HotCueBanklistCue::by_hot_cue_banklist_id(&mut conn, id)?)
     }
@@ -2341,13 +2333,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let keys = db.get_keys().unwrap();
     /// for key in keys {
     ///     println!("{:?}", key);
     /// }
     /// ```
-    pub fn get_keys(&mut self) -> Result<Vec<DjmdKey>> {
+    pub fn get_keys(&self) -> Result<Vec<DjmdKey>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdKey::all(&mut conn)?)
     }
@@ -2366,14 +2358,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let key = db.get_key_by_id("key_id").unwrap();
     /// match key {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_key_by_id(&mut self, id: &str) -> Result<Option<DjmdKey>> {
+    pub fn get_key_by_id(&self, id: &str) -> Result<Option<DjmdKey>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdKey::find(&mut conn, id)?)
     }
@@ -2393,14 +2385,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let key = db.get_key_by_name("C#m").unwrap();
     /// match key {
     ///     Some(key) => println!("{:?}", key),
     ///     None => println!("No key found for the given name"),
     /// }
     /// ```
-    pub fn get_key_by_name(&mut self, name: &str) -> Result<Option<DjmdKey>> {
+    pub fn get_key_by_name(&self, name: &str) -> Result<Option<DjmdKey>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdKey::find_by_name(&mut conn, name)?)
     }
@@ -2420,12 +2412,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let item = NewDjmdKey::new("C#m");
     /// let key = db.insert_key(item).unwrap();
     /// println!("{:?}", key);
     /// ```
-    pub fn insert_key(&mut self, item: NewDjmdKey) -> Result<DjmdKey> {
+    pub fn insert_key(&self, item: NewDjmdKey) -> Result<DjmdKey> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.insert(&mut conn)?)
@@ -2446,11 +2438,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let key = db.create_key("C#m".to_string()).unwrap();
     /// println!("{:?}", key);
     /// ```
-    pub fn create_key(&mut self, name: String) -> Result<DjmdKey> {
+    pub fn create_key(&self, name: String) -> Result<DjmdKey> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdKey::new(name);
@@ -2467,7 +2459,7 @@ impl MasterDb {
     ///
     /// # Errors
     /// * Returns an error if the key cannot be inserted or retrieved.
-    fn create_key_if_not_exists(&mut self, name: &str) -> Result<DjmdKey> {
+    fn create_key_if_not_exists(&self, name: &str) -> Result<DjmdKey> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdKey::new(name.to_string());
@@ -2477,7 +2469,7 @@ impl MasterDb {
     /// Updates an existing `djmdKey` entry in the database.
     ///
     /// # Arguments
-    /// * `item` - A mutable reference to the [`DjmdKey`] object to be updated.
+    /// * `item` - A reference to the [`DjmdKey`] object to be updated.
     ///
     /// # Returns
     /// The updated [`DjmdKey`] object if successful.
@@ -2497,13 +2489,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let mut key = db.get_key_by_id("key_id").unwrap().unwrap();
     /// key.name = "Dm".to_string();
-    /// let updated_key = db.update_key(&mut key).unwrap();
+    /// let updated_key = db.update_key(&key).unwrap();
     /// println!("{:?}", updated_key);
     /// ```
-    pub fn update_key(&mut self, item: &mut DjmdKey) -> Result<DjmdKey> {
+    pub fn update_key(&self, item: &DjmdKey) -> Result<DjmdKey> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.clone().update(&mut conn)?)
@@ -2529,11 +2521,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_key("key_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_key(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_key(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdKey::delete(&mut conn, id)?)
@@ -2552,13 +2544,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let labels = db.get_labels().unwrap();
     /// for label in labels {
     ///     println!("{:?}", label);
     /// }
     /// ```
-    pub fn get_labels(&mut self) -> Result<Vec<DjmdLabel>> {
+    pub fn get_labels(&self) -> Result<Vec<DjmdLabel>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdLabel::all(&mut conn)?)
     }
@@ -2577,14 +2569,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let label = db.get_label_by_id("label_id").unwrap();
     /// match label {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_label_by_id(&mut self, id: &str) -> Result<Option<DjmdLabel>> {
+    pub fn get_label_by_id(&self, id: &str) -> Result<Option<DjmdLabel>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdLabel::find(&mut conn, id)?)
     }
@@ -2604,14 +2596,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let label = db.get_label_by_name("Label Name").unwrap();
     /// match label {
     ///     Some(label) => println!("{:?}", label),
     ///     None => println!("No label found for the given name"),
     /// }
     /// ```
-    pub fn get_label_by_name(&mut self, name: &str) -> Result<Option<DjmdLabel>> {
+    pub fn get_label_by_name(&self, name: &str) -> Result<Option<DjmdLabel>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdLabel::find_by_name(&mut conn, name)?)
     }
@@ -2631,12 +2623,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let item = NewDjmdLabel::new("name");
     /// let label = db.insert_label(item).unwrap();
     /// println!("{:?}", label);
     /// ```
-    pub fn insert_label(&mut self, item: NewDjmdLabel) -> Result<DjmdLabel> {
+    pub fn insert_label(&self, item: NewDjmdLabel) -> Result<DjmdLabel> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.insert(&mut conn)?)
@@ -2657,11 +2649,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let label = db.create_label("Label Name".to_string()).unwrap();
     /// println!("{:?}", label);
     /// ```
-    pub fn create_label(&mut self, name: String) -> Result<DjmdLabel> {
+    pub fn create_label(&self, name: String) -> Result<DjmdLabel> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdLabel::new(name);
@@ -2678,7 +2670,7 @@ impl MasterDb {
     ///
     /// # Errors
     /// * Returns an error if the label cannot be inserted or retrieved.
-    fn create_label_if_not_exists(&mut self, name: &str) -> Result<DjmdLabel> {
+    fn create_label_if_not_exists(&self, name: &str) -> Result<DjmdLabel> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let item = NewDjmdLabel::new(name.to_string());
@@ -2688,7 +2680,7 @@ impl MasterDb {
     /// Updates an existing `djmdLabel` entry in the database.
     ///
     /// # Arguments
-    /// * `item` - A mutable reference to the [`DjmdLabel`] object to be updated.
+    /// * `item` - A reference to the [`DjmdLabel`] object to be updated.
     ///
     /// # Returns
     /// The updated [`DjmdLabel`] object if successful.
@@ -2708,13 +2700,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let mut label = db.get_label_by_id("label_id").unwrap().unwrap();
     /// label.name = "New Label Name".to_string();
-    /// let updated_label = db.update_label(&mut label).unwrap();
+    /// let updated_label = db.update_label(&label).unwrap();
     /// println!("{:?}", updated_label);
     /// ```
-    pub fn update_label(&mut self, item: &mut DjmdLabel) -> Result<DjmdLabel> {
+    pub fn update_label(&self, item: &DjmdLabel) -> Result<DjmdLabel> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(item.clone().update(&mut conn)?)
@@ -2740,11 +2732,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_label("label_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_label(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_label(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdLabel::delete(&mut conn, id)?)
@@ -2763,13 +2755,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let items = db.get_menu_items().unwrap();
     /// for item in items {
     ///     println!("{:?}", item);
     /// }
     /// ```
-    pub fn get_menu_items(&mut self) -> Result<Vec<DjmdMenuItems>> {
+    pub fn get_menu_items(&self) -> Result<Vec<DjmdMenuItems>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMenuItems::all(&mut conn)?)
     }
@@ -2788,14 +2780,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let item = db.get_menu_item_by_id("item_id").unwrap();
     /// match item {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_menu_item_by_id(&mut self, id: &str) -> Result<Option<DjmdMenuItems>> {
+    pub fn get_menu_item_by_id(&self, id: &str) -> Result<Option<DjmdMenuItems>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMenuItems::find(&mut conn, id)?)
     }
@@ -2813,13 +2805,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let params = db.get_mixer_params().unwrap();
     /// for param in params {
     ///     println!("{:?}", param);
     /// }
     /// ```
-    pub fn get_mixer_params(&mut self) -> Result<Vec<DjmdMixerParam>> {
+    pub fn get_mixer_params(&self) -> Result<Vec<DjmdMixerParam>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMixerParam::all(&mut conn)?)
     }
@@ -2838,14 +2830,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let param = db.get_mixer_param_by_id("param_id").unwrap();
     /// match param {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_mixer_param_by_id(&mut self, id: &str) -> Result<Option<DjmdMixerParam>> {
+    pub fn get_mixer_param_by_id(&self, id: &str) -> Result<Option<DjmdMixerParam>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMixerParam::find(&mut conn, id)?)
     }
@@ -2863,13 +2855,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let tags = db.get_my_tags().unwrap();
     /// for tag in tags {
     ///     println!("{:?}", tag);
     /// }
     /// ```
-    pub fn get_my_tags(&mut self) -> Result<Vec<DjmdMyTag>> {
+    pub fn get_my_tags(&self) -> Result<Vec<DjmdMyTag>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMyTag::all(&mut conn)?)
     }
@@ -2888,13 +2880,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let children = db.get_my_tag_children("parent_id").unwrap();
     /// for child in children {
     ///     println!("{:?}", child);
     /// }
     /// ```
-    pub fn get_my_tag_children(&mut self, parent_id: &str) -> Result<Vec<DjmdMyTag>> {
+    pub fn get_my_tag_children(&self, parent_id: &str) -> Result<Vec<DjmdMyTag>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMyTag::by_parent_id(&mut conn, parent_id)?)
     }
@@ -2913,14 +2905,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let tag = db.get_my_tag_by_id("tag_id").unwrap();
     /// match tag {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_my_tag_by_id(&mut self, id: &str) -> Result<Option<DjmdMyTag>> {
+    pub fn get_my_tag_by_id(&self, id: &str) -> Result<Option<DjmdMyTag>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMyTag::find(&mut conn, id)?)
     }
@@ -2939,13 +2931,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let songs = db.get_my_tag_songs("tag_id").unwrap();
     /// for song in songs {
     ///     println!("{:?}", song);
     /// }
     /// ```
-    pub fn get_my_tag_songs(&mut self, id: &str) -> Result<Vec<DjmdSongMyTag>> {
+    pub fn get_my_tag_songs(&self, id: &str) -> Result<Vec<DjmdSongMyTag>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongMyTag::by_tag_id(&mut conn, id)?)
     }
@@ -2964,13 +2956,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let contents = db.get_my_tag_contents("tag_id").unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_my_tag_contents(&mut self, id: &str) -> Result<Vec<DjmdContent>> {
+    pub fn get_my_tag_contents(&self, id: &str) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdMyTag::get_contents(&mut conn, id)?)
     }
@@ -2988,13 +2980,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let playlists = db.get_playlists().unwrap();
     /// for playlist in playlists {
     ///     println!("{:?}", playlist);
     /// }
     /// ```
-    pub fn get_playlists(&mut self) -> Result<Vec<DjmdPlaylist>> {
+    pub fn get_playlists(&self) -> Result<Vec<DjmdPlaylist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdPlaylist::all(&mut conn)?)
     }
@@ -3010,13 +3002,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let tree = db.get_playlist_tree().unwrap();
     /// for root in tree {
     ///     println!("{:?}", root);
     /// }
     /// ```
-    pub fn get_playlist_tree(&mut self) -> Result<Vec<NodeRef<DjmdPlaylistTreeNode>>> {
+    pub fn get_playlist_tree(&self) -> Result<Vec<NodeRef<DjmdPlaylistTreeNode>>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdPlaylist::tree(&mut conn)?)
     }
@@ -3035,13 +3027,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let children = db.get_playlist_children("parent_id").unwrap();
     /// for child in children {
     ///     println!("{:?}", child);
     /// }
     /// ```
-    pub fn get_playlist_children(&mut self, parent_id: &str) -> Result<Vec<DjmdPlaylist>> {
+    pub fn get_playlist_children(&self, parent_id: &str) -> Result<Vec<DjmdPlaylist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdPlaylist::by_parent_id(&mut conn, parent_id)?)
     }
@@ -3060,14 +3052,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let playlist = db.get_playlist_by_id("playlist_id").unwrap();
     /// match playlist {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_playlist_by_id(&mut self, id: &str) -> Result<Option<DjmdPlaylist>> {
+    pub fn get_playlist_by_id(&self, id: &str) -> Result<Option<DjmdPlaylist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdPlaylist::find(&mut conn, id)?)
     }
@@ -3086,14 +3078,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let playlist = db.get_playlist_by_path(vec!["Folder", "Subfolder", "Playlist"]).unwrap();
     /// match playlist {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given path"),
     /// }
     /// ```
-    pub fn get_playlist_by_path(&mut self, path: Vec<&str>) -> Result<Option<DjmdPlaylist>> {
+    pub fn get_playlist_by_path(&self, path: Vec<&str>) -> Result<Option<DjmdPlaylist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdPlaylist::find_by_path(&mut conn, path)?)
     }
@@ -3112,13 +3104,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let songs = db.get_playlist_songs("playlist_id").unwrap();
     /// for song in songs {
     ///     println!("{:?}", song);
     /// }
     /// ```
-    pub fn get_playlist_songs(&mut self, id: &str) -> Result<Vec<DjmdSongPlaylist>> {
+    pub fn get_playlist_songs(&self, id: &str) -> Result<Vec<DjmdSongPlaylist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongPlaylist::by_playlist_id(&mut conn, id)?)
     }
@@ -3137,13 +3129,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let contents = db.get_playlist_contents("playlist_id").unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_playlist_contents(&mut self, id: &str) -> Result<Vec<DjmdContent>> {
+    pub fn get_playlist_contents(&self, id: &str) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
 
         if let Some(playlist) = DjmdPlaylist::find(&mut conn, id)? {
@@ -3174,14 +3166,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let song = db.get_playlist_song_by_id("song_id").unwrap();
     /// match song {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_playlist_song_by_id(&mut self, id: &str) -> Result<Option<DjmdSongPlaylist>> {
+    pub fn get_playlist_song_by_id(&self, id: &str) -> Result<Option<DjmdSongPlaylist>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongPlaylist::find(&mut conn, id)?)
     }
@@ -3208,12 +3200,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let item = NewDjmdPlaylist::playlist("name").seq(1);
     /// let playlist = db.insert_playlist(item).unwrap();
     /// println!("{:?}", playlist);
     /// ```
-    pub fn insert_playlist(&mut self, item: NewDjmdPlaylist) -> Result<DjmdPlaylist> {
+    pub fn insert_playlist(&self, item: NewDjmdPlaylist) -> Result<DjmdPlaylist> {
         let mut conn = self.pool.get()?;
         self.assert_write_mode()?;
         let result = item.insert(&mut conn)?;
@@ -3257,7 +3249,7 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let playlist = db.create_playlist_node(
     ///     "My Playlist".to_string(),
     ///     PlaylistType::List,
@@ -3269,7 +3261,7 @@ impl MasterDb {
     /// println!("{:?}", playlist);
     /// ```
     pub fn create_playlist_node(
-        &mut self,
+        &self,
         name: String,
         attribute: PlaylistType,
         parent_id: Option<String>,
@@ -3306,11 +3298,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let playlist = db.create_playlist("My Playlist".to_string(), None, None, None, None).unwrap();
     /// ```
     pub fn create_playlist(
-        &mut self,
+        &self,
         name: String,
         parent_id: Option<String>,
         seq: Option<i32>,
@@ -3343,11 +3335,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let folder = db.create_playlist_folder("Folder".to_string(), None, None).unwrap();
     /// ```
     pub fn create_playlist_folder(
-        &mut self,
+        &self,
         name: String,
         parent_id: Option<String>,
         seq: Option<i32>,
@@ -3371,10 +3363,10 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let updated = db.rename_playlist(&"playlist_id".to_string(), "New Name".to_string()).unwrap();
     /// ```
-    pub fn rename_playlist(&mut self, id: &String, name: String) -> Result<DjmdPlaylist> {
+    pub fn rename_playlist(&self, id: &String, name: String) -> Result<DjmdPlaylist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let result = DjmdPlaylist::rename(&mut conn, id.as_str(), &name)?;
@@ -3413,12 +3405,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let moved = db.move_playlist(&"playlist_id".to_string(), Some(2), Some("new_parent_id".to_string())).unwrap();
     /// println!("{:?}", moved);
     /// ```
     pub fn move_playlist(
-        &mut self,
+        &self,
         id: &String,
         seq: Option<i32>,
         parent_id: Option<String>,
@@ -3480,12 +3472,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let moved = db.move_playlists(vec!["pid1", "pid2"], "new_parent_id", Some(2)).unwrap();
     /// println!("{:?}", moved);
     /// ```
     pub fn move_playlists(
-        &mut self,
+        &self,
         ids: Vec<&str>,
         parent_id: &str,
         start_seq: Option<i32>,
@@ -3548,11 +3540,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_playlist("playlist_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_playlist(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_playlist(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
 
@@ -3597,12 +3589,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let item = NewDjmdSongPlaylist::new("playlist_id", "content_id").track_no(1);
     /// let song = db.insert_playlist_song(item).unwrap();
     /// println!("{:?}", song);
     /// ```
-    pub fn insert_playlist_song(&mut self, item: NewDjmdSongPlaylist) -> Result<DjmdSongPlaylist> {
+    pub fn insert_playlist_song(&self, item: NewDjmdSongPlaylist) -> Result<DjmdSongPlaylist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         let result = item.insert(&mut conn)?;
@@ -3631,12 +3623,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let song = db.create_playlist_song(&"playlist_id".to_string(), &"content_id".to_string(), Some(2)).unwrap();
     /// println!("{:?}", song);
     /// ```
     pub fn create_playlist_song(
-        &mut self,
+        &self,
         playlist_id: &String,
         content_id: &String,
         seq: Option<i32>,
@@ -3674,11 +3666,11 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let moved = db.move_playlist_song(&"song_id".to_string(), 2).unwrap();
     /// println!("{:?}", moved);
     /// ```
-    pub fn move_playlist_song(&mut self, id: &String, seq: i32) -> Result<DjmdSongPlaylist> {
+    pub fn move_playlist_song(&self, id: &String, seq: i32) -> Result<DjmdSongPlaylist> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         DjmdSongPlaylist::move_to(&mut conn, id, Some(seq))?;
@@ -3707,12 +3699,12 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let moved = db.move_playlist_songs(vec!["sid1", "sid2"], 2).unwrap();
     /// println!("{:?}", moved);
     /// ```
     pub fn move_playlist_songs(
-        &mut self,
+        &self,
         ids: Vec<&str>,
         start_seq: i32,
     ) -> Result<Vec<DjmdSongPlaylist>> {
@@ -3742,18 +3734,18 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let rows_deleted = db.delete_playlist_song("song_id").unwrap();
     /// println!("Number of rows deleted: {}", rows_deleted);
     /// ```
-    pub fn delete_playlist_song(&mut self, id: &str) -> Result<usize> {
+    pub fn delete_playlist_song(&self, id: &str) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdSongPlaylist::delete(&mut conn, id)?)
     }
 
     /// Deletes multiple song entries from a playlist.
-    pub fn delete_playlist_songs(&mut self, ids: Vec<&str>) -> Result<usize> {
+    pub fn delete_playlist_songs(&self, ids: Vec<&str>) -> Result<usize> {
         self.assert_write_mode()?;
         let mut conn = self.pool.get()?;
         Ok(DjmdSongPlaylist::delete_all(&mut conn, ids)?)
@@ -3772,13 +3764,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let properties = db.get_properties().unwrap();
     /// for property in properties {
     ///     println!("{:?}", property);
     /// }
     /// ```
-    pub fn get_properties(&mut self) -> Result<Vec<DjmdProperty>> {
+    pub fn get_properties(&self) -> Result<Vec<DjmdProperty>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdProperty::all(&mut conn)?)
     }
@@ -3797,14 +3789,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let property = db.get_property_by_id("property_id").unwrap();
     /// match property {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_property_by_id(&mut self, id: &str) -> Result<Option<DjmdProperty>> {
+    pub fn get_property_by_id(&self, id: &str) -> Result<Option<DjmdProperty>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdProperty::find(&mut conn, id)?)
     }
@@ -3822,13 +3814,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let cloud_properties = db.get_cloud_properties().unwrap();
     /// for property in cloud_properties {
     ///     println!("{:?}", property);
     /// }
     /// ```
-    pub fn get_cloud_properties(&mut self) -> Result<Vec<DjmdCloudProperty>> {
+    pub fn get_cloud_properties(&self) -> Result<Vec<DjmdCloudProperty>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdCloudProperty::all(&mut conn)?)
     }
@@ -3847,14 +3839,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let cloud_property = db.get_cloud_property_by_id("cloud_property_id").unwrap();
     /// match cloud_property {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_cloud_property_by_id(&mut self, id: &str) -> Result<Option<DjmdCloudProperty>> {
+    pub fn get_cloud_property_by_id(&self, id: &str) -> Result<Option<DjmdCloudProperty>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdCloudProperty::find(&mut conn, id)?)
     }
@@ -3872,13 +3864,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let likes = db.get_recommend_likes().unwrap();
     /// for like in likes {
     ///     println!("{:?}", like);
     /// }
     /// ```
-    pub fn get_recommend_likes(&mut self) -> Result<Vec<DjmdRecommendLike>> {
+    pub fn get_recommend_likes(&self) -> Result<Vec<DjmdRecommendLike>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdRecommendLike::all(&mut conn)?)
     }
@@ -3897,14 +3889,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let like = db.get_recommend_like_by_id("like_id").unwrap();
     /// match like {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_recommend_like_by_id(&mut self, id: &str) -> Result<Option<DjmdRecommendLike>> {
+    pub fn get_recommend_like_by_id(&self, id: &str) -> Result<Option<DjmdRecommendLike>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdRecommendLike::find(&mut conn, id)?)
     }
@@ -3922,13 +3914,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let related_tracks = db.get_related_tracks().unwrap();
     /// for track in related_tracks {
     ///     println!("{:?}", track);
     /// }
     /// ```
-    pub fn get_related_tracks(&mut self) -> Result<Vec<DjmdRelatedTracks>> {
+    pub fn get_related_tracks(&self) -> Result<Vec<DjmdRelatedTracks>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdRelatedTracks::all(&mut conn)?)
     }
@@ -3947,16 +3939,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let children = db.get_related_tracks_children("parent_id").unwrap();
     /// for child in children {
     ///     println!("{:?}", child);
     /// }
     /// ```
-    pub fn get_related_tracks_children(
-        &mut self,
-        parent_id: &str,
-    ) -> Result<Vec<DjmdRelatedTracks>> {
+    pub fn get_related_tracks_children(&self, parent_id: &str) -> Result<Vec<DjmdRelatedTracks>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdRelatedTracks::by_parent_id(&mut conn, parent_id)?)
     }
@@ -3975,14 +3964,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let track = db.get_related_tracks_by_id("track_id").unwrap();
     /// match track {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_related_tracks_by_id(&mut self, id: &str) -> Result<Option<DjmdRelatedTracks>> {
+    pub fn get_related_tracks_by_id(&self, id: &str) -> Result<Option<DjmdRelatedTracks>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdRelatedTracks::find(&mut conn, id)?)
     }
@@ -4001,13 +3990,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let songs = db.get_related_tracks_songs("related_tracks_id").unwrap();
     /// for song in songs {
     ///     println!("{:?}", song);
     /// }
     /// ```
-    pub fn get_related_tracks_songs(&mut self, id: &str) -> Result<Vec<DjmdSongRelatedTracks>> {
+    pub fn get_related_tracks_songs(&self, id: &str) -> Result<Vec<DjmdSongRelatedTracks>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongRelatedTracks::by_related_tracks_id(&mut conn, id)?)
     }
@@ -4026,13 +4015,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let contents = db.get_related_tracks_contents("related_tracks_id").unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_related_tracks_contents(&mut self, id: &str) -> Result<Vec<DjmdContent>> {
+    pub fn get_related_tracks_contents(&self, id: &str) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdRelatedTracks::get_contents(&mut conn, id)?)
     }
@@ -4050,13 +4039,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let samplers = db.get_samplers().unwrap();
     /// for sampler in samplers {
     ///     println!("{:?}", sampler);
     /// }
     /// ```
-    pub fn get_samplers(&mut self) -> Result<Vec<DjmdSampler>> {
+    pub fn get_samplers(&self) -> Result<Vec<DjmdSampler>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSampler::all(&mut conn)?)
     }
@@ -4075,13 +4064,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let children = db.get_sampler_children("parent_id").unwrap();
     /// for child in children {
     ///     println!("{:?}", child);
     /// }
     /// ```
-    pub fn get_sampler_children(&mut self, parent_id: &str) -> Result<Vec<DjmdSampler>> {
+    pub fn get_sampler_children(&self, parent_id: &str) -> Result<Vec<DjmdSampler>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSampler::by_parent_id(&mut conn, parent_id)?)
     }
@@ -4100,14 +4089,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let sampler = db.get_sampler_by_id("sampler_id").unwrap();
     /// match sampler {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_sampler_by_id(&mut self, id: &str) -> Result<Option<DjmdSampler>> {
+    pub fn get_sampler_by_id(&self, id: &str) -> Result<Option<DjmdSampler>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSampler::find(&mut conn, id)?)
     }
@@ -4126,13 +4115,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let songs = db.get_sampler_songs("sampler_id").unwrap();
     /// for song in songs {
     ///     println!("{:?}", song);
     /// }
     /// ```
-    pub fn get_sampler_songs(&mut self, id: &str) -> Result<Vec<DjmdSongSampler>> {
+    pub fn get_sampler_songs(&self, id: &str) -> Result<Vec<DjmdSongSampler>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongSampler::by_sampler_id(&mut conn, id)?)
     }
@@ -4151,13 +4140,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let contents = db.get_sampler_contents("sampler_id").unwrap();
     /// for content in contents {
     ///     println!("{:?}", content);
     /// }
     /// ```
-    pub fn get_sampler_contents(&mut self, id: &str) -> Result<Vec<DjmdContent>> {
+    pub fn get_sampler_contents(&self, id: &str) -> Result<Vec<DjmdContent>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSampler::get_contents(&mut conn, id)?)
     }
@@ -4175,13 +4164,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let tags = db.get_song_tag_lists().unwrap();
     /// for tag in tags {
     ///     println!("{:?}", tag);
     /// }
     /// ```
-    pub fn get_song_tag_lists(&mut self) -> Result<Vec<DjmdSongTagList>> {
+    pub fn get_song_tag_lists(&self) -> Result<Vec<DjmdSongTagList>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongTagList::all(&mut conn)?)
     }
@@ -4200,14 +4189,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let tag = db.get_song_tag_list_by_id("tag_id").unwrap();
     /// match tag {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_song_tag_list_by_id(&mut self, id: &str) -> Result<Option<DjmdSongTagList>> {
+    pub fn get_song_tag_list_by_id(&self, id: &str) -> Result<Option<DjmdSongTagList>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSongTagList::find(&mut conn, id)?)
     }
@@ -4225,13 +4214,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let sorts = db.get_sorts().unwrap();
     /// for sort in sorts {
     ///     println!("{:?}", sort);
     /// }
     /// ```
-    pub fn get_sorts(&mut self) -> Result<Vec<DjmdSort>> {
+    pub fn get_sorts(&self) -> Result<Vec<DjmdSort>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSort::all(&mut conn)?)
     }
@@ -4250,14 +4239,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let sort = db.get_sort_by_id("sort_id").unwrap();
     /// match sort {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_sort_by_id(&mut self, id: &str) -> Result<Option<DjmdSort>> {
+    pub fn get_sort_by_id(&self, id: &str) -> Result<Option<DjmdSort>> {
         let mut conn = self.pool.get()?;
         Ok(DjmdSort::find(&mut conn, id)?)
     }
@@ -4275,13 +4264,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let images = db.get_image_files().unwrap();
     /// for image in images {
     ///     println!("{:?}", image);
     /// }
     /// ```
-    pub fn get_image_files(&mut self) -> Result<Vec<ImageFile>> {
+    pub fn get_image_files(&self) -> Result<Vec<ImageFile>> {
         let mut conn = self.pool.get()?;
         Ok(ImageFile::all(&mut conn)?)
     }
@@ -4300,14 +4289,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let image = db.get_image_file_by_id("image_id").unwrap();
     /// match image {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_image_file_by_id(&mut self, id: &str) -> Result<Option<ImageFile>> {
+    pub fn get_image_file_by_id(&self, id: &str) -> Result<Option<ImageFile>> {
         let mut conn = self.pool.get()?;
         Ok(ImageFile::find(&mut conn, id)?)
     }
@@ -4325,13 +4314,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let settings = db.get_setting_files().unwrap();
     /// for setting in settings {
     ///     println!("{:?}", setting);
     /// }
     /// ```
-    pub fn get_setting_files(&mut self) -> Result<Vec<SettingFile>> {
+    pub fn get_setting_files(&self) -> Result<Vec<SettingFile>> {
         let mut conn = self.pool.get()?;
         Ok(SettingFile::all(&mut conn)?)
     }
@@ -4350,14 +4339,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let setting = db.get_setting_file_by_id("setting_id").unwrap();
     /// match setting {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_setting_file_by_id(&mut self, id: &str) -> Result<Option<SettingFile>> {
+    pub fn get_setting_file_by_id(&self, id: &str) -> Result<Option<SettingFile>> {
         let mut conn = self.pool.get()?;
         Ok(SettingFile::find(&mut conn, id)?)
     }
@@ -4375,13 +4364,13 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let maps = db.get_uuid_id_maps().unwrap();
     /// for map in maps {
     ///     println!("{:?}", map);
     /// }
     /// ```
-    pub fn get_uuid_id_maps(&mut self) -> Result<Vec<UuidIDMap>> {
+    pub fn get_uuid_id_maps(&self) -> Result<Vec<UuidIDMap>> {
         let mut conn = self.pool.get()?;
         Ok(UuidIDMap::all(&mut conn)?)
     }
@@ -4400,14 +4389,14 @@ impl MasterDb {
     /// # Example
     /// ```no_run
     /// # use rbox_masterdb::*;
-    /// # let mut db = MasterDb::open().unwrap();
+    /// # let db = MasterDb::open().unwrap();
     /// let map = db.get_uuid_id_map_by_id("map_id").unwrap();
     /// match map {
     ///     Some(entry) => println!("{:?}", entry),
     ///     None => println!("No entry found for the given ID"),
     /// }
     /// ```
-    pub fn get_uuid_id_map_by_id(&mut self, id: &str) -> Result<Option<UuidIDMap>> {
+    pub fn get_uuid_id_map_by_id(&self, id: &str) -> Result<Option<UuidIDMap>> {
         let mut conn = self.pool.get()?;
         Ok(UuidIDMap::find(&mut conn, id)?)
     }

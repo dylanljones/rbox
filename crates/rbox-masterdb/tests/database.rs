@@ -1,14 +1,14 @@
 // Copyright (C) 2026 Dylan Jones
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Constructor coverage for the handler's shared connection and error APIs.
+//! Handler connection options, errors, and shared-reference API coverage.
 
 use diesel::connection::SimpleConnection;
 use diesel::RunQueryDsl;
 use rbox_core::{locate::LocationSource, LibraryLocation, PathExt, RekordboxOptions};
 use rbox_db::{ConnectionOptions, OpenMode};
 use rbox_masterdb::{establish_connection, Error, MasterDb};
-use rbox_testing::data::setup_master_db_dir_path;
+use rbox_testing::data::{setup_master_db_dir_path, setup_master_db_path};
 use std::time::Duration;
 
 #[test]
@@ -105,7 +105,7 @@ fn constructors_apply_open_options_to_every_connection(
         query_only: i32,
     }
     for constructor in 0..3 {
-        let mut db = match constructor {
+        let db = match constructor {
             0 => MasterDb::new_with_open_options(&options.db_path, &open_options)?,
             1 => MasterDb::from_options_with_open_options(&options, &open_options)?,
             _ => MasterDb::from_location_with_open_options(&location, &open_options)?,
@@ -138,6 +138,56 @@ fn constructors_apply_open_options_to_every_connection(
         }
     }
     assert!(open_options.key.is_none());
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(6)]
+#[case(7)]
+fn operations_accept_shared_handler_and_model_references(
+    #[case] version: usize,
+) -> anyhow::Result<()> {
+    let fixture = setup_master_db_path(version);
+    let mut owner = MasterDb::new(fixture.path())?;
+    owner.set_unsafe_writes(true);
+    let db: &MasterDb = &owner;
+    assert!(!db.get_contents()?.is_empty());
+
+    let mut album = db.create_album("Shared album".into(), None, None, None)?;
+    album.name = "Updated shared album".into();
+    assert_eq!(db.update_album(&album)?.name, album.name);
+    assert_eq!(db.get_album_by_id(&album.id)?.unwrap().name, album.name);
+
+    let mut artist = db.create_artist("Shared artist".into())?;
+    artist.name = "Updated shared artist".into();
+    assert_eq!(db.update_artist(&artist)?.name, artist.name);
+    assert_eq!(db.get_artist_by_id(&artist.id)?.unwrap().name, artist.name);
+
+    let mut genre = db.create_genre("Shared genre".into())?;
+    genre.name = "Updated shared genre".into();
+    assert_eq!(db.update_genre(&genre)?.name, genre.name);
+    assert_eq!(db.get_genre_by_id(&genre.id)?.unwrap().name, genre.name);
+
+    let mut key = db.create_key("Shared key".into())?;
+    key.name = "Updated shared key".into();
+    assert_eq!(db.update_key(&key)?.name, key.name);
+    assert_eq!(db.get_key_by_id(&key.id)?.unwrap().name, key.name);
+
+    let mut label = db.create_label("Shared label".into())?;
+    label.name = "Updated shared label".into();
+    assert_eq!(db.update_label(&label)?.name, label.name);
+    assert_eq!(db.get_label_by_id(&label.id)?.unwrap().name, label.name);
+
+    db.delete_album(&album.id)?;
+    db.delete_artist(&artist.id)?;
+    db.delete_genre(&genre.id)?;
+    db.delete_key(&key.id)?;
+    db.delete_label(&label.id)?;
+    assert!(db.get_album_by_id(&album.id)?.is_none());
+    assert!(db.get_artist_by_id(&artist.id)?.is_none());
+    assert!(db.get_genre_by_id(&genre.id)?.is_none());
+    assert!(db.get_key_by_id(&key.id)?.is_none());
+    assert!(db.get_label_by_id(&label.id)?.is_none());
     Ok(())
 }
 

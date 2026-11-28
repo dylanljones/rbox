@@ -5431,6 +5431,11 @@ export declare class MasterDb {
    * Options apply to every pooled connection; an omitted key uses the handler default.
    */
   static openWithOpenOptions(openOptions: ConnectionOptions): MasterDb
+  /**
+   * Close this handler and release its database connection pool immediately.
+   * Calling close again is harmless. Subsequent operations raise an error.
+   */
+  close(): void
   /** Sets the unsafe writes flag for the database. */
   setUnsafeWrites(unsafeWrites: boolean): void
   /** Returns the path to the configured share directory. */
@@ -5781,6 +5786,11 @@ export declare class OneLibrary {
    * Options apply to every pooled connection; an omitted key uses the handler default.
    */
   static createIfNotExistsWithOpenOptions(path: string, myTagMasterDbid: number, openOptions: ConnectionOptions): OneLibrary
+  /**
+   * Close this handler and release its database connection pool immediately.
+   * Calling close again is harmless. Subsequent operations raise an error.
+   */
+  close(): void
   /**
    * Load a detached album snapshot with all supported direct relationships.
    * Related rows are shallow snapshots; changes require explicit model updates.
