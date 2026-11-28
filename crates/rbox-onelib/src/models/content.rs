@@ -13,7 +13,7 @@ use pyo3::prelude::*;
 use rbox_core::{PathExt, Track, TrackSource};
 #[cfg(feature = "pyo3")]
 use rbox_derives::{PyConstructor, PyMutableMapping};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::album::Album;
 use super::artist::{Artist, Composer, Lyricist, OriginalArtist, Remixer};
@@ -424,17 +424,32 @@ impl Content {
         Self::query().filter(content::id.eq_any(ids)).load(conn)
     }
 
-    /// Queries a record from the `content` table by its `path`.
+    /// Find a track by its Unix- or Windows-form stored file path.
+    ///
+    /// Only separators are converted; matching is otherwise exact and performs
+    /// no filesystem I/O. Prefer the Unix form, then the lowest ID for duplicates.
     pub fn find_by_path(conn: &mut SqliteConnection, path: &str) -> QueryResult<Option<Self>> {
+        let unix_path = Path::new(path).to_unix();
+        let unix_path = unix_path.to_string_lossy();
+        let windows_path = unix_path.replace('/', "\\");
         Self::query()
-            .filter(content::path.eq(path))
+            .filter(content::path.eq_any([unix_path.as_ref(), windows_path.as_str()]))
+            .order((
+                content::path.eq(unix_path.as_ref()).desc(),
+                content::id.asc(),
+            ))
             .first(conn)
             .optional()
     }
 
-    /// Checks if a record with the given `path` exists in the `content` table.
+    /// Check whether a track exists with the Unix or Windows form of this path.
+    /// Only separators are converted; matching is otherwise exact.
     pub fn path_exists(conn: &mut SqliteConnection, path: &str) -> QueryResult<bool> {
-        let query = Self::query().filter(content::path.eq(path));
+        let unix_path = Path::new(path).to_unix();
+        let unix_path = unix_path.to_string_lossy();
+        let windows_path = unix_path.replace('/', "\\");
+        let query =
+            Self::query().filter(content::path.eq_any([unix_path.as_ref(), windows_path.as_str()]));
         diesel::dsl::select(diesel::dsl::exists(query)).get_result(conn)
     }
 

@@ -13,6 +13,27 @@ test.beforeEach(t => {
     t.context.db = new MasterDb(fixtureCopy(t, 'masterdb'))
 })
 
+test('path lookup accepts both stored separator formats', t => {
+    const db = t.context.db
+    db.setUnsafeWrites(true)
+    const row = db.getContents()[0]
+    const unix = 'C:/binding-path-lookup/日本語.mp3'
+    const windows = unix.replaceAll('/', '\\')
+    try {
+        for (const stored of [unix, windows]) {
+            row.folderPath = stored
+            db.updateContent(row)
+            for (const path of [unix, windows]) {
+                t.is(db.getTrackByPath(path).id, row.id)
+                t.is(db.getContentByPath(path).folderPath, stored)
+            }
+            t.is(db.getContentById(row.id).folderPath, stored)
+        }
+    } finally {
+        db.close()
+    }
+})
+
 test('raw getters and argument conversion', t => {
     const db = t.context.db
     t.true(db instanceof MasterDb)

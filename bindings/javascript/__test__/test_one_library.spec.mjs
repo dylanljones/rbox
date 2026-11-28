@@ -15,6 +15,25 @@ test.beforeEach(t => {
     t.context.db = OneLibrary.fromPath(fixtureCopy(t, 'oneLibrary'))
 })
 
+test('path lookup accepts both stored separator formats', t => {
+    const db = t.context.db
+    const row = db.getContents()[0]
+    const unix = '/Contents/binding-path-lookup/日本語.mp3'
+    const windows = unix.replaceAll('/', '\\')
+    try {
+        for (const stored of [unix, windows]) {
+            row.path = stored
+            db.updateContent(row)
+            for (const path of [unix, windows]) {
+                t.is(db.getTrackByPath(path).id, String(row.id))
+            }
+            t.is(db.getContentById(row.id).path, stored)
+        }
+    } finally {
+        db.close()
+    }
+})
+
 test('directory and explicit file constructors', t => {
     const file = temporaryPath(t, 'exportLibrary.db')
     const db = new OneLibrary(path.dirname(file))

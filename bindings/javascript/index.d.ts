@@ -5520,7 +5520,7 @@ export declare class MasterDb {
   getTrackById(id: string): Track | null
   /** Load matching tracks; missing IDs are omitted and duplicates collapsed. */
   getTracksByIds(ids: Array<string>): Array<Track>
-  /** Load a resolved track by file path, accepting either separator style. */
+  /** Load a resolved track by file path, matching Unix and Windows stored forms. */
   getTrackByPath(path: string): Track | null
   /**
    * Load a detached content snapshot with all supported direct relationships.
@@ -5756,7 +5756,7 @@ export declare class OneLibrary {
   getTrackById(id: number): Track | null
   /** Load matching tracks in ID order, omitting missing and duplicate IDs. */
   getTracksByIds(ids: Array<number>): Array<Track>
-  /** Load a shared track by stored path, accepting either separator style. */
+  /** Load a shared track by file path, matching Unix and Windows stored forms. */
   getTrackByPath(path: string): Track | null
   /** Open exportLibrary.db in the supplied directory, usually PIONEER/rekordbox. */
   constructor(directory: string)

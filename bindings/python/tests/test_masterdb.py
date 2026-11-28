@@ -11,6 +11,24 @@ from rbox import MasterDb, MasterDbError, Track, TrackSource
 from rbox.masterdb import models
 
 
+def test_path_lookup_accepts_both_stored_separator_formats(master_db):
+    db = master_db
+    db.set_unsafe_writes(True)
+    row = db.get_contents()[0]
+    unix = "C:/binding-path-lookup/日本語.mp3"
+    windows = unix.replace("/", "\\")
+    try:
+        for stored in (unix, windows):
+            row.folder_path = stored
+            db.update_content(row)
+            for path in (unix, windows):
+                assert db.get_track_by_path(path).id == row.id
+                assert db.get_content_by_path(path).folder_path == stored
+            assert db.get_content_by_id(row.id).folder_path == stored
+    finally:
+        db.close()
+
+
 def test_raw_getters(master_db):
     db = master_db
     assert isinstance(db, MasterDb)

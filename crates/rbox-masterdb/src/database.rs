@@ -1280,18 +1280,15 @@ impl MasterDb {
 
     /// Load a library track by its stored file path with resolved metadata names.
     ///
-    /// Converts backslashes to Rekordbox's forward slashes without accessing the
-    /// audio file. Otherwise the path must match the stored path exactly.
+    /// Checks both Unix and Windows stored path forms without accessing the audio
+    /// file. Matching is otherwise exact; the Unix form takes precedence.
     /// Returns `None` if absent. See [`Self::get_tracks`] for units and errors.
     pub fn get_track_by_path(&self, path: &str) -> Result<Option<Track>> {
-        let path = Path::new(path).to_unix();
         Ok(self
             .read_tracks(|conn| {
-                Ok(
-                    DjmdContent::find_by_path_with_relations(conn, &path.to_string_lossy())?
-                        .into_iter()
-                        .collect(),
-                )
+                Ok(DjmdContent::find_by_path_with_relations(conn, path)?
+                    .into_iter()
+                    .collect())
             })?
             .pop())
     }
@@ -1362,6 +1359,9 @@ impl MasterDb {
     }
 
     /// Retrieves a `djmdContent` entry by its folder path.
+    ///
+    /// Checks Unix and Windows stored path forms, preferring Unix when both exist.
+    /// Matching is otherwise exact and does not access the audio file.
     ///
     /// # Arguments
     /// * `path` - A string slice representing the folder path of the content.

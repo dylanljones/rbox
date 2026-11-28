@@ -592,7 +592,7 @@ impl JsMasterDb {
             .map_err(crate::util::binding_error)
     }
 
-    /// Load a resolved track by file path, accepting either separator style.
+    /// Load a resolved track by file path, matching Unix and Windows stored forms.
     #[napi]
     pub fn get_track_by_path(&self, path: String) -> Result<Option<Track>> {
         self.db()?

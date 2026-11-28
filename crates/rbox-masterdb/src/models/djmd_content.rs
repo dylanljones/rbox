@@ -12,7 +12,7 @@ use napi_derive::napi;
 use pyo3::prelude::*;
 #[cfg(feature = "pyo3")]
 use rbox_derives::{PyConstructor, PyMutableMapping};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use super::agent_registry::AgentRegistry;
@@ -491,29 +491,45 @@ impl DjmdContent {
         })
     }
 
-    /// Queries a record from the `djmdContent` table by its `folder_path`.
-    pub fn find_by_path(conn: &mut SqliteConnection, name: &str) -> QueryResult<Option<Self>> {
+    /// Find a track by its Unix- or Windows-form stored file path.
+    ///
+    /// Only separators are converted; matching is otherwise exact and performs
+    /// no filesystem I/O. Prefer the Unix form, then the lowest ID for duplicates.
+    pub fn find_by_path(conn: &mut SqliteConnection, path: &str) -> QueryResult<Option<Self>> {
+        let unix_path = Path::new(path).to_unix();
+        let unix_path = unix_path.to_string_lossy();
+        let windows_path = unix_path.replace('/', "\\");
         Self::query()
-            .filter(djmdContent::folder_path.eq(name))
+            .filter(djmdContent::folder_path.eq_any([unix_path.as_ref(), windows_path.as_str()]))
+            .order((
+                djmdContent::folder_path.eq(unix_path.as_ref()).desc(),
+                djmdContent::id.asc(),
+            ))
             .first(conn)
             .optional()
     }
 
-    /// Queries a record from the `djmdContent` table by its `folder_path` and loads all direct metadata relationships in one read transaction.
+    /// Find a track using [`Self::find_by_path`] and load its direct metadata
+    /// relationships in one read transaction.
     pub fn find_by_path_with_relations(
         conn: &mut SqliteConnection,
-        id: &str,
+        path: &str,
     ) -> crate::Result<Option<DjmdContentView>> {
         Ok(conn.transaction::<_, Error, _>(|conn| {
-            Self::find_by_path(conn, id)?
+            Self::find_by_path(conn, path)?
                 .map(|content| content.resolve(conn))
                 .transpose()
         })?)
     }
 
-    /// Checks if a record with the given `folder_path` exists in the `djmdContent` table.
+    /// Check whether a track exists with the Unix or Windows form of this path.
+    /// Only separators are converted; matching is otherwise exact.
     pub fn path_exists(conn: &mut SqliteConnection, path: &str) -> QueryResult<bool> {
-        let query = Self::query().filter(djmdContent::folder_path.eq(path));
+        let unix_path = Path::new(path).to_unix();
+        let unix_path = unix_path.to_string_lossy();
+        let windows_path = unix_path.replace('/', "\\");
+        let query = Self::query()
+            .filter(djmdContent::folder_path.eq_any([unix_path.as_ref(), windows_path.as_str()]));
         diesel::dsl::select(diesel::dsl::exists(query)).get_result(conn)
     }
 

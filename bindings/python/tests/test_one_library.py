@@ -10,6 +10,22 @@ from rbox.enums import PlaylistType
 from rbox.onelib import models
 
 
+def test_path_lookup_accepts_both_stored_separator_formats(one_library):
+    db = one_library
+    row = db.get_contents()[0]
+    unix = "/Contents/binding-path-lookup/日本語.mp3"
+    windows = unix.replace("/", "\\")
+    try:
+        for stored in (unix, windows):
+            row.path = stored
+            db.update_content(row)
+            for path in (unix, windows):
+                assert db.get_track_by_path(path).id == str(row.id)
+            assert db.get_content_by_id(row.id).path == stored
+    finally:
+        db.close()
+
+
 def test_directory_and_explicit_file_constructors(fixture_copy):
     path = fixture_copy("one_library")
     directory_db = OneLibrary(str(path.parent))

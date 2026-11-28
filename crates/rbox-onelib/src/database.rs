@@ -26,7 +26,7 @@
 //!
 
 use diesel::Connection;
-use rbox_core::{PathExt, Track};
+use rbox_core::Track;
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -465,16 +465,12 @@ impl OneLibrary {
 
     /// Load a shared track by its stored path, or `None` if absent.
     ///
-    /// Backslashes are converted to forward slashes without accessing the file;
-    /// the path must otherwise match exactly. See [`Self::get_tracks`] for errors.
+    /// Checks both Unix and Windows stored path forms without accessing the file.
+    /// Matching is otherwise exact; the Unix form takes precedence.
+    /// See [`Self::get_tracks`] for errors.
     pub fn get_track_by_path(&self, path: &str) -> Result<Option<Track>> {
-        let path = Path::new(path).to_unix();
         Ok(self
-            .read_tracks(|conn| {
-                Ok(Content::find_by_path(conn, &path.to_string_lossy())?
-                    .into_iter()
-                    .collect())
-            })?
+            .read_tracks(|conn| Ok(Content::find_by_path(conn, path)?.into_iter().collect()))?
             .pop())
     }
 

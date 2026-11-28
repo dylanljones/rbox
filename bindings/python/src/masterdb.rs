@@ -479,7 +479,7 @@ impl PyMasterDb {
         self.db()?.get_tracks_by_ids(&ids).map_err(db_error)
     }
 
-    /// Load a resolved track by file path, accepting either separator style.
+    /// Load a resolved track by file path, matching Unix and Windows stored forms.
     pub fn get_track_by_path(&self, path: &str) -> PyResult<Option<Track>> {
         self.db()?.get_track_by_path(path).map_err(db_error)
     }
