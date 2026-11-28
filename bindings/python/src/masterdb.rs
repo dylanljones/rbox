@@ -629,7 +629,7 @@ impl PyMasterDb {
         Ok(())
     }
 
-    /// Updates the file path of a content entry in the database.
+    /// Updates the file path and filename of a content entry in the database.
     pub fn update_content_path(&self, content_id: &str, path: &str) -> PyResult<usize> {
         let result = self
             .db()?

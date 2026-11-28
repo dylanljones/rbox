@@ -5566,7 +5566,7 @@ export declare class MasterDb {
   updateContentLabel(id: string, name: string): number
   /** Update the content key name. */
   updateContentKey(id: string, name: string): number
-  /** Updates the file path of a content entry in the database. */
+  /** Updates the file path and filename of a content entry in the database. */
   updateContentPath(contentId: string, path: string): number
   /** Retrieves all entries from the `djmdCue` table. */
   getCues(): Array<DjmdCue>

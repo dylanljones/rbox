@@ -1680,17 +1680,18 @@ impl MasterDb {
         Ok(DjmdContent::set_key_id(&mut conn, content_id, &key.id)?)
     }
 
-    /// Updates the file path of a content entry in the database.
+    /// Updates the file path and filename of a content entry in the database.
     ///
     /// Preserves each ANLZ file's `?/filename` convention when present; other
     /// embedded paths and the database path use the full normalized new path.
+    /// The database's `file_name_l` is set to the new basename, including its extension.
     ///
     /// This function performs the following steps:
     /// 1. Checks if unsafe writes are allowed when Rekordbox is running.
     /// 2. Validates the provided file path to ensure it exists and is a file.
     /// 3. Ensures the new path does not already exist in the database.
     /// 4. Updates the analysis data files (if any) with the new path.
-    /// 5. Updates the database entry with the new path.
+    /// 5. Updates the database path and filename together.
     ///
     /// # Arguments
     /// * `content_id` - A string slice representing the unique identifier of the [`DjmdContent`] entry.

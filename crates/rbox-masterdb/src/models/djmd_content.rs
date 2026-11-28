@@ -640,10 +640,26 @@ impl DjmdContent {
             .execute(conn)
     }
 
-    /// Sets the `folder_path` field of a record in the `djmdContent` table matching the given `id`.
+    /// Set `folder_path` and its basename in `file_name_l` in one database update.
+    ///
+    /// The basename includes the extension and accepts either separator style.
+    /// Returns an error if the path has no filename.
     pub fn set_path(conn: &mut SqliteConnection, id: &str, path: &str) -> QueryResult<usize> {
+        let unix_path = Path::new(path).to_unix();
+        let file_name = unix_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| {
+                Error::SerializationError(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Track path has no filename",
+                )))
+            })?;
         diesel::update(djmdContent::table.find(id))
-            .set(djmdContent::folder_path.eq(path))
+            .set((
+                djmdContent::folder_path.eq(path),
+                djmdContent::file_name_l.eq(file_name),
+            ))
             .execute(conn)
     }
 

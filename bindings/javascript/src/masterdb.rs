@@ -794,7 +794,7 @@ impl JsMasterDb {
         Ok(result as i32)
     }
 
-    /// Updates the file path of a content entry in the database.
+    /// Updates the file path and filename of a content entry in the database.
     #[napi]
     pub fn update_content_path(&self, content_id: String, path: String) -> Result<u32> {
         let result = self

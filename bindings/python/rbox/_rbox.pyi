@@ -2515,7 +2515,7 @@ class PyMasterDb:
         ...
 
     def update_content_path(self, content_id: str, path: str) -> int:
-        """Updates the file path of a content entry in the database."""
+        """Updates the file path and filename of a content entry in the database."""
         ...
 
     def get_cues(self) -> List[DjmdCue]:
