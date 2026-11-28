@@ -45,7 +45,11 @@ jobs:
           args: --release --out dist --interpreter ${{ env.interpreter }}
           sccache: 'false'
           manylinux: auto
-          docker-options: -e OPENSSL_SRC_CONFIGURE_ARGS=no-asm
+          # Set before maturin-action installs Rust inside the container.
+          # A fresh toolchain directory avoids OverlayFS rename failures.
+          docker-options: >-
+            -e OPENSSL_SRC_CONFIGURE_ARGS=no-asm
+            -e RUSTUP_HOME=/tmp/rbox-rustup
           before-script-linux: |
             # If we're running on rhel centos, install needed packages.
             if command -v yum &> /dev/null; then
