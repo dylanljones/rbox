@@ -4,6 +4,7 @@
 //! Python extension registration and shared utility bindings.
 
 mod anlz;
+mod connection;
 mod devlib;
 mod errors;
 mod locate;
@@ -74,6 +75,12 @@ fn _rbox(m: &Bound<PyModule>) -> PyResult<()> {
 
     // Rekordbox Options
     m.add_class::<options::PyRekordboxOptions>()?;
+
+    // SQL connection options shared by database handlers.
+    m.add_class::<connection::PyConnectionOptions>()?;
+    m.add_class::<rbox::db::OpenMode>()?;
+    m.add_class::<rbox::db::JournalMode>()?;
+    m.add_class::<rbox::db::Synchronous>()?;
 
     // Database enums
     m.add_class::<rbox::core::FileType>()?;

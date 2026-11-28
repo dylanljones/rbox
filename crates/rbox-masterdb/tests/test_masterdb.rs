@@ -38,7 +38,7 @@ fn assert_no_content_relations(view: &DjmdContentView) {
 #[case(7)]
 fn test_album_relationships(#[case] version: usize) -> anyhow::Result<()> {
     let fixture = setup_master_db_path(version);
-    let mut db = MasterDb::new(fixture.path())?;
+    let db = MasterDb::new(fixture.path())?;
     let mut conn = db.pool.get()?;
     let artist = NewDjmdArtist::new("album artist").insert(&mut conn)?;
 
@@ -156,7 +156,7 @@ fn test_album_relationship_batches(#[case] version: usize) -> anyhow::Result<()>
 #[case(7)]
 fn test_content_relationships(#[case] version: usize) -> anyhow::Result<()> {
     let fixture = setup_master_db_path(version);
-    let mut db = MasterDb::new(fixture.path())?;
+    let db = MasterDb::new(fixture.path())?;
     let mut conn = db.pool.get()?;
     let original = DjmdContent::all(&mut conn)?
         .into_iter()
@@ -365,7 +365,7 @@ fn test_open_master_db() -> anyhow::Result<()> {
 #[test]
 fn test_get_local_usn() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let usn = db.get_local_usn()?;
     assert!(usn > 0);
     Ok(())
@@ -376,7 +376,7 @@ fn test_get_local_usn() -> anyhow::Result<()> {
 #[test]
 fn test_get_albums() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _album = db.get_albums()?;
     Ok(())
 }
@@ -384,7 +384,7 @@ fn test_get_albums() -> anyhow::Result<()> {
 #[test]
 fn test_get_album_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let album = db.get_album_by_id("1234")?;
     assert!(album.is_none());
     Ok(())
@@ -393,7 +393,7 @@ fn test_get_album_by_id() -> anyhow::Result<()> {
 #[test]
 fn test_get_album_by_name() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let name = "Name".to_string();
 
     let item = db.get_album_by_name("Name")?;
@@ -410,7 +410,7 @@ fn test_get_album_by_name() -> anyhow::Result<()> {
 #[test]
 fn test_create_album() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     let old_usn = db.get_local_usn()?;
     // Insert a new album
@@ -435,7 +435,7 @@ fn test_create_album() -> anyhow::Result<()> {
 #[test]
 fn test_update_album() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new album
     let mut album = db.create_album("New Album".to_string(), None, None, None)?;
@@ -445,7 +445,7 @@ fn test_update_album() -> anyhow::Result<()> {
     let id = album.id.clone();
     let new_name = "Updated Album".to_string();
     album.name = new_name.clone();
-    let updated = db.update_album(&mut album);
+    let updated = db.update_album(&album);
     let new_usn = db.get_local_usn()?;
     assert!(updated.is_ok());
     assert_eq!(new_usn, old_usn + 1);
@@ -462,7 +462,7 @@ fn test_update_album() -> anyhow::Result<()> {
 #[test]
 fn test_delete_album() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new album
     let album = db.create_album("New Album".to_string(), None, None, None)?;
@@ -503,7 +503,7 @@ fn test_delete_album() -> anyhow::Result<()> {
 #[test]
 fn test_get_artist() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_artists()?;
     Ok(())
 }
@@ -511,7 +511,7 @@ fn test_get_artist() -> anyhow::Result<()> {
 #[test]
 fn test_get_artist_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_artist_by_id("1234")?;
     assert!(item.is_none());
 
@@ -525,7 +525,7 @@ fn test_get_artist_by_id() -> anyhow::Result<()> {
 #[test]
 fn test_get_artist_by_name() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let name = "Name".to_string();
 
     let item = db.get_artist_by_name("Name")?;
@@ -542,7 +542,7 @@ fn test_get_artist_by_name() -> anyhow::Result<()> {
 #[test]
 fn test_create_artist() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     let old_usn = db.get_local_usn()?;
     // Insert a new artist
@@ -564,7 +564,7 @@ fn test_create_artist() -> anyhow::Result<()> {
 #[test]
 fn test_update_artist() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let mut item = db.create_artist("New Artist".to_string())?;
@@ -574,7 +574,7 @@ fn test_update_artist() -> anyhow::Result<()> {
     let id = item.id.clone();
     let new_name = "Updated Artist".to_string();
     item.name = new_name.clone();
-    let updated = db.update_artist(&mut item);
+    let updated = db.update_artist(&item);
     let new_usn = db.get_local_usn()?;
     assert!(updated.is_ok());
     assert_eq!(new_usn, old_usn + 1);
@@ -591,7 +591,7 @@ fn test_update_artist() -> anyhow::Result<()> {
 #[test]
 fn test_delete_artist() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let item = db.create_artist("New Artist".to_string())?;
@@ -635,7 +635,7 @@ fn test_delete_artist() -> anyhow::Result<()> {
 #[test]
 fn test_get_content() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_contents()?;
     Ok(())
 }
@@ -643,7 +643,7 @@ fn test_get_content() -> anyhow::Result<()> {
 #[test]
 fn test_get_content_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_content_by_id("1234")?;
     assert!(item.is_none());
 
@@ -658,7 +658,7 @@ fn test_get_content_by_id() -> anyhow::Result<()> {
 #[test]
 fn test_get_content_by_path() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_content_by_path("invalid/path")?;
     assert!(item.is_none());
 
@@ -675,7 +675,7 @@ fn test_get_content_by_path() -> anyhow::Result<()> {
 #[test]
 fn test_get_genre() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_genres()?;
     Ok(())
 }
@@ -683,7 +683,7 @@ fn test_get_genre() -> anyhow::Result<()> {
 #[test]
 fn test_get_genre_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_genre_by_id("1234")?;
     assert!(item.is_none());
     Ok(())
@@ -692,7 +692,7 @@ fn test_get_genre_by_id() -> anyhow::Result<()> {
 #[test]
 fn test_get_genre_by_name() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let name = "Name".to_string();
 
     let item = db.get_genre_by_name("Name")?;
@@ -709,7 +709,7 @@ fn test_get_genre_by_name() -> anyhow::Result<()> {
 #[test]
 fn test_create_genre() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     let old_usn = db.get_local_usn()?;
     // Insert a new artist
@@ -731,7 +731,7 @@ fn test_create_genre() -> anyhow::Result<()> {
 #[test]
 fn test_update_genre() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let mut item = db.create_genre("New Genre".to_string())?;
@@ -741,7 +741,7 @@ fn test_update_genre() -> anyhow::Result<()> {
     let id = item.id.clone();
     let new_name = "Updated Genre".to_string();
     item.name = new_name.clone();
-    let updated = db.update_genre(&mut item);
+    let updated = db.update_genre(&item);
     let new_usn = db.get_local_usn()?;
     assert!(updated.is_ok());
     assert_eq!(new_usn, old_usn + 1);
@@ -758,7 +758,7 @@ fn test_update_genre() -> anyhow::Result<()> {
 #[test]
 fn test_delete_genre() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let item = db.create_genre("New Genre".to_string())?;
@@ -800,7 +800,7 @@ fn test_delete_genre() -> anyhow::Result<()> {
 #[test]
 fn test_get_key() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_keys()?;
     Ok(())
 }
@@ -808,7 +808,7 @@ fn test_get_key() -> anyhow::Result<()> {
 #[test]
 fn test_get_key_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_key_by_id("1234")?;
     assert!(item.is_none());
     Ok(())
@@ -817,7 +817,7 @@ fn test_get_key_by_id() -> anyhow::Result<()> {
 #[test]
 fn test_get_key_by_name() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let name = "Name".to_string();
 
     let item = db.get_key_by_name("Name")?;
@@ -834,7 +834,7 @@ fn test_get_key_by_name() -> anyhow::Result<()> {
 #[test]
 fn test_create_key() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     let old_usn = db.get_local_usn()?;
     // Insert a new artist
@@ -856,7 +856,7 @@ fn test_create_key() -> anyhow::Result<()> {
 #[test]
 fn test_update_key() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let mut item = db.create_key("New Key".to_string())?;
@@ -866,7 +866,7 @@ fn test_update_key() -> anyhow::Result<()> {
     let id = item.id.clone();
     let new_name = "Updated Key".to_string();
     item.name = new_name.clone();
-    let updated = db.update_key(&mut item);
+    let updated = db.update_key(&item);
     let new_usn = db.get_local_usn()?;
     assert!(updated.is_ok());
     assert_eq!(new_usn, old_usn + 1);
@@ -883,7 +883,7 @@ fn test_update_key() -> anyhow::Result<()> {
 #[test]
 fn test_delete_key() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let item = db.create_key("New Key".to_string())?;
@@ -925,7 +925,7 @@ fn test_delete_key() -> anyhow::Result<()> {
 #[test]
 fn test_get_label() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_labels()?;
     Ok(())
 }
@@ -933,7 +933,7 @@ fn test_get_label() -> anyhow::Result<()> {
 #[test]
 fn test_get_label_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_label_by_id("1234")?;
     assert!(item.is_none());
     Ok(())
@@ -942,7 +942,7 @@ fn test_get_label_by_id() -> anyhow::Result<()> {
 #[test]
 fn test_get_label_by_name() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let name = "Name".to_string();
 
     let item = db.get_label_by_name("Name")?;
@@ -959,7 +959,7 @@ fn test_get_label_by_name() -> anyhow::Result<()> {
 #[test]
 fn test_create_label() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     let old_usn = db.get_local_usn()?;
     // Insert a new label
@@ -981,7 +981,7 @@ fn test_create_label() -> anyhow::Result<()> {
 #[test]
 fn test_update_label() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new label
     let mut item = db.create_label("New Label".to_string())?;
@@ -991,7 +991,7 @@ fn test_update_label() -> anyhow::Result<()> {
     let id = item.id.clone();
     let new_name = "Updated Label".to_string();
     item.name = new_name.clone();
-    let updated = db.update_label(&mut item);
+    let updated = db.update_label(&item);
     let new_usn = db.get_local_usn()?;
     assert!(updated.is_ok());
     assert_eq!(new_usn, old_usn + 1);
@@ -1008,7 +1008,7 @@ fn test_update_label() -> anyhow::Result<()> {
 #[test]
 fn test_delete_label() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
 
     // Insert a new artist
     let item = db.create_label("New Label".to_string())?;
@@ -1134,7 +1134,7 @@ fn assert_playlist_xml(db: &mut MasterDb) {
 #[test]
 fn test_get_playlist() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_playlists()?;
     Ok(())
 }
@@ -1142,7 +1142,7 @@ fn test_get_playlist() -> anyhow::Result<()> {
 #[test]
 fn test_get_playlist_children() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_playlist_children("root")?;
     Ok(())
 }
@@ -1150,7 +1150,7 @@ fn test_get_playlist_children() -> anyhow::Result<()> {
 #[test]
 fn test_get_playlist_by_id() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let item = db.get_playlist_by_id("1234")?;
     assert!(item.is_none());
     Ok(())
@@ -1201,7 +1201,7 @@ fn test_create_playlist() -> anyhow::Result<()> {
 #[test]
 fn test_create_playlist_seq() -> anyhow::Result<()> {
     let tmp_dir = setup_master_db_dir_path(6);
-    let mut db = MasterDb::new(tmp_dir.path().join("rekordbox").join("master.db"))?;
+    let db = MasterDb::new(tmp_dir.path().join("rekordbox").join("master.db"))?;
 
     // Insert root
     let name = "Name".to_string();
@@ -1791,7 +1791,7 @@ pub fn test_move_playlist_song() -> anyhow::Result<()> {
 #[test]
 pub fn test_move_all_playlist_songs() -> anyhow::Result<()> {
     let tmp_dir = setup_master_db_dir_path(6);
-    let mut db = MasterDb::new(tmp_dir.path().join("rekordbox").join("master.db"))?;
+    let db = MasterDb::new(tmp_dir.path().join("rekordbox").join("master.db"))?;
 
     // Create playlist structure
     let pl = db.create_playlist("Playlist".to_string(), None, None, None, None)?;
@@ -1851,11 +1851,11 @@ pub fn test_move_all_playlist_songs() -> anyhow::Result<()> {
 #[test]
 fn test_get_related_tracks() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_related_tracks()?;
 
     let db_path = setup_master_db_path(7);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_related_tracks()?;
     Ok(())
 }
@@ -1865,11 +1865,11 @@ fn test_get_related_tracks() -> anyhow::Result<()> {
 #[test]
 fn test_get_sampler() -> anyhow::Result<()> {
     let db_path = setup_master_db_path(6);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_samplers()?;
 
     let db_path = setup_master_db_path(7);
-    let mut db = MasterDb::new(db_path.path())?;
+    let db = MasterDb::new(db_path.path())?;
     let _items = db.get_samplers()?;
     Ok(())
 }
@@ -2205,7 +2205,7 @@ fn add_content_inserts_a_configured_model() -> anyhow::Result<()> {
 #[test]
 fn raw_file_type_values_remain_readable() -> anyhow::Result<()> {
     let fixture = setup_master_db_path(6);
-    let mut db = MasterDb::new(fixture.path())?;
+    let db = MasterDb::new(fixture.path())?;
     let row = db.get_contents()?.remove(0);
     let mut conn = db.pool.get()?;
     diesel::update(djmdContent::table.find(&row.id))

@@ -3,15 +3,25 @@
 
 //! JavaScript OneLibrary handler and database operations.
 
-use crate::models::Track;
 use napi::Result;
 use napi_derive::napi;
 use rbox::core::HistoryType;
 use rbox::onelib::{models::*, OneLibrary};
 
+use crate::connection::JsConnectionOptions;
+use crate::models::Track;
+
 #[napi(js_name = "OneLibrary")]
 pub struct JsOneLibrary {
-    inner: OneLibrary,
+    db: Option<OneLibrary>,
+}
+
+impl JsOneLibrary {
+    fn db(&self) -> Result<&OneLibrary> {
+        self.db
+            .as_ref()
+            .ok_or_else(|| crate::util::binding_error("OneLibrary is closed"))
+    }
 }
 
 #[napi]
@@ -19,7 +29,7 @@ impl JsOneLibrary {
     /// Load shared tracks with resolved names, including album artists.
     #[napi]
     pub fn get_tracks(&self) -> Result<Vec<Track>> {
-        self.inner
+        self.db()?
             .get_tracks()
             .map(|tracks| tracks.into_iter().map(Into::into).collect())
             .map_err(crate::util::binding_error)
@@ -28,7 +38,7 @@ impl JsOneLibrary {
     /// Load a shared track by its numeric OneLibrary ID, or null if absent.
     #[napi]
     pub fn get_track_by_id(&self, id: i64) -> Result<Option<Track>> {
-        self.inner
+        self.db()?
             .get_track_by_id(id)
             .map(|track| track.map(Into::into))
             .map_err(crate::util::binding_error)
@@ -37,16 +47,16 @@ impl JsOneLibrary {
     /// Load matching tracks in ID order, omitting missing and duplicate IDs.
     #[napi]
     pub fn get_tracks_by_ids(&self, ids: Vec<i64>) -> Result<Vec<Track>> {
-        self.inner
+        self.db()?
             .get_tracks_by_ids(&ids)
             .map(|tracks| tracks.into_iter().map(Into::into).collect())
             .map_err(crate::util::binding_error)
     }
 
-    /// Load a shared track by stored path, accepting either separator style.
+    /// Load a shared track by file path, matching Unix and Windows stored forms.
     #[napi]
     pub fn get_track_by_path(&self, path: String) -> Result<Option<Track>> {
-        self.inner
+        self.db()?
             .get_track_by_path(&path)
             .map(|track| track.map(Into::into))
             .map_err(crate::util::binding_error)
@@ -56,7 +66,7 @@ impl JsOneLibrary {
     #[napi(constructor)]
     pub fn new(directory: String) -> Result<Self> {
         Ok(Self {
-            inner: OneLibrary::new(directory.as_str()).map_err(crate::util::binding_error)?,
+            db: Some(OneLibrary::new(directory.as_str()).map_err(crate::util::binding_error)?),
         })
     }
 
@@ -64,7 +74,7 @@ impl JsOneLibrary {
     #[napi(factory)]
     pub fn from_path(path: String) -> Result<Self> {
         Ok(Self {
-            inner: OneLibrary::from_path(path.as_str()).map_err(crate::util::binding_error)?,
+            db: Some(OneLibrary::from_path(path.as_str()).map_err(crate::util::binding_error)?),
         })
     }
 
@@ -72,8 +82,10 @@ impl JsOneLibrary {
     #[napi(factory)]
     pub fn create(path: String, my_tag_master_dbid: i64) -> Result<Self> {
         Ok(Self {
-            inner: OneLibrary::create(path.as_str(), my_tag_master_dbid)
-                .map_err(crate::util::binding_error)?,
+            db: Some(
+                OneLibrary::create(path.as_str(), my_tag_master_dbid)
+                    .map_err(crate::util::binding_error)?,
+            ),
         })
     }
 
@@ -81,16 +93,95 @@ impl JsOneLibrary {
     #[napi(factory)]
     pub fn create_if_not_exists(path: String, my_tag_master_dbid: i64) -> Result<Self> {
         Ok(Self {
-            inner: OneLibrary::create_if_not_exists(path.as_str(), my_tag_master_dbid)
-                .map_err(crate::util::binding_error)?,
+            db: Some(
+                OneLibrary::create_if_not_exists(path.as_str(), my_tag_master_dbid)
+                    .map_err(crate::util::binding_error)?,
+            ),
         })
+    }
+
+    /// Open exportLibrary.db in a directory with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn new_with_open_options(
+        directory: String,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            db: Some(
+                OneLibrary::new_with_open_options(directory, &open_options.try_into()?)
+                    .map_err(crate::util::binding_error)?,
+            ),
+        })
+    }
+
+    /// Open an existing OneLibrary file with explicit SQL connection options.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn from_path_with_open_options(
+        path: String,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            db: Some(
+                OneLibrary::from_path_with_open_options(path, &open_options.try_into()?)
+                    .map_err(crate::util::binding_error)?,
+            ),
+        })
+    }
+
+    /// Initialize a OneLibrary file. Creating a missing file requires ReadWriteCreate.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn create_with_open_options(
+        path: String,
+        my_tag_master_dbid: i64,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            db: Some(
+                OneLibrary::create_with_open_options(
+                    path,
+                    my_tag_master_dbid,
+                    &open_options.try_into()?,
+                )
+                .map_err(crate::util::binding_error)?,
+            ),
+        })
+    }
+
+    /// Create or open a OneLibrary file with SQL options, preserving existing properties.
+    /// Options apply to every pooled connection; an omitted key uses the handler default.
+    #[napi(factory)]
+    pub fn create_if_not_exists_with_open_options(
+        path: String,
+        my_tag_master_dbid: i64,
+        open_options: JsConnectionOptions,
+    ) -> Result<Self> {
+        Ok(Self {
+            db: Some(
+                OneLibrary::create_if_not_exists_with_open_options(
+                    path,
+                    my_tag_master_dbid,
+                    &open_options.try_into()?,
+                )
+                .map_err(crate::util::binding_error)?,
+            ),
+        })
+    }
+
+    /// Close this handler and release its database connection pool immediately.
+    /// Calling close again is harmless. Subsequent operations raise an error.
+    #[napi]
+    pub fn close(&mut self) {
+        drop(self.db.take());
     }
 
     /// Load a detached album snapshot with all supported direct relationships.
     /// Related rows are shallow snapshots; changes require explicit model updates.
     #[napi]
     pub fn get_album_with_relations(&self, id: i64) -> Result<Option<AlbumView>> {
-        self.inner
+        self.db()?
             .get_album_with_relations(id)
             .map_err(crate::util::binding_error)
     }
@@ -99,7 +190,7 @@ impl JsOneLibrary {
     /// Missing relationship targets remain absent; query errors propagate.
     #[napi]
     pub fn get_albums_with_relations(&self) -> Result<Vec<AlbumView>> {
-        self.inner
+        self.db()?
             .get_albums_with_relations()
             .map_err(crate::util::binding_error)
     }
@@ -108,7 +199,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_albums(&self) -> Result<Vec<Album>> {
         let res = self
-            .inner
+            .db()?
             .get_albums()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -118,7 +209,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_album_by_id(&self, id: i64) -> Result<Option<Album>> {
         let res = self
-            .inner
+            .db()?
             .get_album_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -128,7 +219,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_album_by_name(&self, name: String) -> Result<Option<Album>> {
         let res = self
-            .inner
+            .db()?
             .get_album_by_name(&name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -138,7 +229,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_album(&self, album: NewAlbum) -> Result<Album> {
         let res = self
-            .inner
+            .db()?
             .insert_album(album)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -153,7 +244,7 @@ impl JsOneLibrary {
         image_id: Option<i64>,
     ) -> Result<Album> {
         let res = self
-            .inner
+            .db()?
             .create_album(name, artist_id, image_id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -163,7 +254,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_album(&self, album: Album) -> Result<Album> {
         let res = self
-            .inner
+            .db()?
             .update_album(album)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -173,7 +264,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_album(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_album(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -183,7 +274,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_artists(&self) -> Result<Vec<Artist>> {
         let res = self
-            .inner
+            .db()?
             .get_artists()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -193,7 +284,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_artist_by_id(&self, id: i64) -> Result<Option<Artist>> {
         let res = self
-            .inner
+            .db()?
             .get_artist_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -203,7 +294,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_artist_by_name(&self, name: String) -> Result<Option<Artist>> {
         let res = self
-            .inner
+            .db()?
             .get_artist_by_name(&name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -213,7 +304,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_artist(&self, artist: NewArtist) -> Result<Artist> {
         let res = self
-            .inner
+            .db()?
             .insert_artist(artist)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -223,7 +314,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_artist(&self, name: String) -> Result<Artist> {
         let res = self
-            .inner
+            .db()?
             .create_artist(name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -233,7 +324,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_artist(&self, artist: Artist) -> Result<Artist> {
         let res = self
-            .inner
+            .db()?
             .update_artist(artist)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -243,7 +334,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_artist(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_artist(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -253,7 +344,7 @@ impl JsOneLibrary {
     /// Related rows are shallow snapshots; changes require explicit model updates.
     #[napi]
     pub fn get_category_with_relations(&self, id: i64) -> Result<Option<CategoryView>> {
-        self.inner
+        self.db()?
             .get_category_with_relations(id)
             .map_err(crate::util::binding_error)
     }
@@ -262,7 +353,7 @@ impl JsOneLibrary {
     /// Missing relationship targets remain absent; query errors propagate.
     #[napi]
     pub fn get_categories_with_relations(&self) -> Result<Vec<CategoryView>> {
-        self.inner
+        self.db()?
             .get_categories_with_relations()
             .map_err(crate::util::binding_error)
     }
@@ -271,7 +362,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_categories(&self) -> Result<Vec<Category>> {
         let res = self
-            .inner
+            .db()?
             .get_categories()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -281,7 +372,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_category_by_id(&self, id: i64) -> Result<Option<Category>> {
         let res = self
-            .inner
+            .db()?
             .get_category_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -291,7 +382,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_category(&self, category: NewCategory) -> Result<Category> {
         let res = self
-            .inner
+            .db()?
             .insert_category(category)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -306,7 +397,7 @@ impl JsOneLibrary {
         is_visible: Option<i32>,
     ) -> Result<Category> {
         let res = self
-            .inner
+            .db()?
             .create_category(menu_item_id, seq, is_visible)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -316,7 +407,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_category(&self, category: Category) -> Result<Category> {
         let res = self
-            .inner
+            .db()?
             .update_category(category)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -326,7 +417,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_category(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_category(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -336,7 +427,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_colors(&self) -> Result<Vec<Color>> {
         let res = self
-            .inner
+            .db()?
             .get_colors()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -346,7 +437,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_color_by_id(&self, id: i64) -> Result<Option<Color>> {
         let res = self
-            .inner
+            .db()?
             .get_color_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -356,7 +447,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_color(&self, color: NewColor) -> Result<Color> {
         let res = self
-            .inner
+            .db()?
             .insert_color(color)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -366,7 +457,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_color(&self, name: String) -> Result<Color> {
         let res = self
-            .inner
+            .db()?
             .create_color(name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -376,7 +467,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_color(&self, color: Color) -> Result<Color> {
         let res = self
-            .inner
+            .db()?
             .update_color(color)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -386,7 +477,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_color(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_color(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -396,7 +487,7 @@ impl JsOneLibrary {
     /// Related rows are shallow snapshots; changes require explicit model updates.
     #[napi]
     pub fn get_content_with_relations(&self, id: i64) -> Result<Option<ContentView>> {
-        self.inner
+        self.db()?
             .get_content_with_relations(id)
             .map_err(crate::util::binding_error)
     }
@@ -405,7 +496,7 @@ impl JsOneLibrary {
     /// Missing relationship targets remain absent; query errors propagate.
     #[napi]
     pub fn get_contents_with_relations(&self) -> Result<Vec<ContentView>> {
-        self.inner
+        self.db()?
             .get_contents_with_relations()
             .map_err(crate::util::binding_error)
     }
@@ -414,7 +505,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_contents(&self) -> Result<Vec<Content>> {
         let res = self
-            .inner
+            .db()?
             .get_contents()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -424,7 +515,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_content_by_id(&self, id: i64) -> Result<Option<Content>> {
         let res = self
-            .inner
+            .db()?
             .get_content_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -438,7 +529,7 @@ impl JsOneLibrary {
         master_content_id: i64,
         master_db_id: i64,
     ) -> Result<Option<Content>> {
-        self.inner
+        self.db()?
             .get_content_by_master_content_id(master_content_id, master_db_id)
             .map_err(crate::util::binding_error)
     }
@@ -452,7 +543,7 @@ impl JsOneLibrary {
         master_content_ids: Vec<i64>,
         master_db_id: i64,
     ) -> Result<Vec<Content>> {
-        self.inner
+        self.db()?
             .get_contents_by_master_content_ids(&master_content_ids, master_db_id)
             .map_err(crate::util::binding_error)
     }
@@ -461,7 +552,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_content(&self, content: NewContent) -> Result<Content> {
         let res = self
-            .inner
+            .db()?
             .insert_content(content)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -471,7 +562,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_content(&self, path: String) -> Result<Content> {
         let res = self
-            .inner
+            .db()?
             .create_content(path)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -481,7 +572,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_content(&self, content: Content) -> Result<Content> {
         let res = self
-            .inner
+            .db()?
             .update_content(content)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -491,7 +582,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_content(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_content(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -500,7 +591,7 @@ impl JsOneLibrary {
     /// Queries all records from the `color` table.
     #[napi]
     pub fn get_cues(&self) -> Result<Vec<Cue>> {
-        let res = self.inner.get_cues().map_err(crate::util::binding_error)?;
+        let res = self.db()?.get_cues().map_err(crate::util::binding_error)?;
         Ok(res)
     }
 
@@ -508,7 +599,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_cue_by_id(&self, id: i64) -> Result<Option<Cue>> {
         let res = self
-            .inner
+            .db()?
             .get_cue_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -518,7 +609,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_cue(&self, cue: Cue) -> Result<Cue> {
         let res = self
-            .inner
+            .db()?
             .update_cue(cue)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -528,7 +619,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_cue(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_cue(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -538,7 +629,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_genres(&self) -> Result<Vec<Genre>> {
         let res = self
-            .inner
+            .db()?
             .get_genres()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -548,7 +639,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_genre_by_id(&self, id: i64) -> Result<Option<Genre>> {
         let res = self
-            .inner
+            .db()?
             .get_genre_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -558,7 +649,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_genre_by_name(&self, name: String) -> Result<Option<Genre>> {
         let res = self
-            .inner
+            .db()?
             .get_genre_by_name(&name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -568,7 +659,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_genre(&self, genre: NewGenre) -> Result<Genre> {
         let res = self
-            .inner
+            .db()?
             .insert_genre(genre)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -578,7 +669,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_genre(&self, name: String) -> Result<Genre> {
         let res = self
-            .inner
+            .db()?
             .create_genre(name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -588,7 +679,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_genre(&self, genre: Genre) -> Result<Genre> {
         let res = self
-            .inner
+            .db()?
             .update_genre(genre)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -598,7 +689,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_genre(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_genre(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -608,7 +699,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_histories(&self) -> Result<Vec<History>> {
         let res = self
-            .inner
+            .db()?
             .get_histories()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -618,7 +709,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_history_children(&self, id: i64) -> Result<Vec<History>> {
         let res = self
-            .inner
+            .db()?
             .get_history_children(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -628,7 +719,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_history_contents(&self, id: i64) -> Result<Vec<Content>> {
         let res = self
-            .inner
+            .db()?
             .get_history_contents(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -638,7 +729,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_history_by_id(&self, id: i64) -> Result<Option<History>> {
         let res = self
-            .inner
+            .db()?
             .get_history_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -648,7 +739,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_history(&self, history: NewHistory) -> Result<History> {
         let res = self
-            .inner
+            .db()?
             .insert_history(history)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -658,7 +749,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_history(&self, name: String, attribute: HistoryType) -> Result<History> {
         let res = self
-            .inner
+            .db()?
             .create_history(name, attribute)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -668,7 +759,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_history(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_history(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -682,7 +773,7 @@ impl JsOneLibrary {
         content_id: i64,
     ) -> Result<HistoryContent> {
         let res = self
-            .inner
+            .db()?
             .create_history_content(history_id, content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -692,7 +783,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_history_content(&self, history_id: i64, content_id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_history_content(history_id, content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -702,7 +793,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_hot_cue_bank_lists(&self) -> Result<Vec<HotCueBankList>> {
         let res = self
-            .inner
+            .db()?
             .get_hot_cue_bank_lists()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -712,7 +803,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_hot_cue_bank_list_by_id(&self, id: i64) -> Result<Option<HotCueBankList>> {
         let res = self
-            .inner
+            .db()?
             .get_hot_cue_bank_list_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -722,7 +813,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_images(&self) -> Result<Vec<Image>> {
         let res = self
-            .inner
+            .db()?
             .get_images()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -732,7 +823,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_image_by_id(&self, id: i64) -> Result<Option<Image>> {
         let res = self
-            .inner
+            .db()?
             .get_image_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -742,7 +833,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_image_by_path(&self, path: String) -> Result<Option<Image>> {
         let res = self
-            .inner
+            .db()?
             .get_image_by_path(&path)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -752,7 +843,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_image(&self, image: NewImage) -> Result<Image> {
         let res = self
-            .inner
+            .db()?
             .insert_image(image)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -762,7 +853,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_image(&self, path: String) -> Result<Image> {
         let res = self
-            .inner
+            .db()?
             .create_image(path)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -772,7 +863,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_image(&self, image: Image) -> Result<Image> {
         let res = self
-            .inner
+            .db()?
             .update_image(image)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -782,7 +873,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_image(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_image(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -791,7 +882,7 @@ impl JsOneLibrary {
     /// Queries all records from the `key` table.
     #[napi]
     pub fn get_keys(&self) -> Result<Vec<Key>> {
-        let res = self.inner.get_keys().map_err(crate::util::binding_error)?;
+        let res = self.db()?.get_keys().map_err(crate::util::binding_error)?;
         Ok(res)
     }
 
@@ -799,7 +890,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_key_by_id(&self, id: i64) -> Result<Option<Key>> {
         let res = self
-            .inner
+            .db()?
             .get_key_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -809,7 +900,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_key_by_name(&self, name: String) -> Result<Option<Key>> {
         let res = self
-            .inner
+            .db()?
             .get_key_by_name(&name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -819,7 +910,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_key(&self, key: NewKey) -> Result<Key> {
         let res = self
-            .inner
+            .db()?
             .insert_key(key)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -829,7 +920,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_key(&self, name: String) -> Result<Key> {
         let res = self
-            .inner
+            .db()?
             .create_key(name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -839,7 +930,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_key(&self, key: Key) -> Result<Key> {
         let res = self
-            .inner
+            .db()?
             .update_key(key)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -849,7 +940,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_key(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_key(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -859,7 +950,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_labels(&self) -> Result<Vec<Label>> {
         let res = self
-            .inner
+            .db()?
             .get_labels()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -869,7 +960,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_label_by_id(&self, id: i64) -> Result<Option<Label>> {
         let res = self
-            .inner
+            .db()?
             .get_label_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -879,7 +970,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_label_by_name(&self, name: String) -> Result<Option<Label>> {
         let res = self
-            .inner
+            .db()?
             .get_label_by_name(&name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -889,7 +980,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_label(&self, label: NewLabel) -> Result<Label> {
         let res = self
-            .inner
+            .db()?
             .insert_label(label)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -899,7 +990,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_label(&self, name: String) -> Result<Label> {
         let res = self
-            .inner
+            .db()?
             .create_label(name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -909,7 +1000,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_label(&self, label: Label) -> Result<Label> {
         let res = self
-            .inner
+            .db()?
             .update_label(label)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -919,7 +1010,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_label(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_label(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -929,7 +1020,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_menu_items(&self) -> Result<Vec<MenuItem>> {
         let res = self
-            .inner
+            .db()?
             .get_menu_items()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -939,7 +1030,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_menu_item_by_id(&self, id: i64) -> Result<Option<MenuItem>> {
         let res = self
-            .inner
+            .db()?
             .get_menu_item_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -949,7 +1040,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_menu_item_by_name(&self, name: String) -> Result<Option<MenuItem>> {
         let res = self
-            .inner
+            .db()?
             .get_menu_item_by_name(&name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -959,7 +1050,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_menu_item(&self, menu_item: NewMenuItem) -> Result<MenuItem> {
         let res = self
-            .inner
+            .db()?
             .insert_menu_item(menu_item)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -969,7 +1060,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn create_menu_item(&self, name: String, kind: i32) -> Result<MenuItem> {
         let res = self
-            .inner
+            .db()?
             .create_menu_item(name, kind)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -979,7 +1070,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_menu_item(&self, menu_item: MenuItem) -> Result<MenuItem> {
         let res = self
-            .inner
+            .db()?
             .update_menu_item(menu_item)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -989,7 +1080,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_menu_item(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_menu_item(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -999,7 +1090,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_my_tags(&self) -> Result<Vec<MyTag>> {
         let res = self
-            .inner
+            .db()?
             .get_my_tags()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1009,7 +1100,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_my_tag_children(&self, id: i64) -> Result<Vec<MyTag>> {
         let res = self
-            .inner
+            .db()?
             .get_my_tag_children(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1019,7 +1110,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_my_tag_contents(&self, id: i64) -> Result<Vec<Content>> {
         let res = self
-            .inner
+            .db()?
             .get_my_tag_contents(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1029,7 +1120,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_my_tag_by_id(&self, id: i64) -> Result<Option<MyTag>> {
         let res = self
-            .inner
+            .db()?
             .get_my_tag_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1039,7 +1130,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_my_tag_by_content_id(&self, cid: i64) -> Result<Vec<MyTag>> {
         let res = self
-            .inner
+            .db()?
             .get_my_tag_by_content_id(cid)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1049,7 +1140,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_my_tag(&self, my_tag: NewMyTag) -> Result<MyTag> {
         let res = self
-            .inner
+            .db()?
             .insert_my_tag(my_tag)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1064,7 +1155,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<MyTag> {
         let res = self
-            .inner
+            .db()?
             .create_my_tag(name, parent_id, seq)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1079,7 +1170,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<MyTag> {
         let res = self
-            .inner
+            .db()?
             .create_my_tag_folder(name, parent_id, seq)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1089,7 +1180,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn rename_my_tag(&self, my_tag_id: i64, name: String) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .rename_my_tag(my_tag_id, &name)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1104,7 +1195,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .move_my_tag(my_tag_id, parent_id.as_ref(), seq)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1119,7 +1210,7 @@ impl JsOneLibrary {
         start_seq: Option<i32>,
     ) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .move_my_tags(my_tag_ids.iter().map(|i| i).collect(), parent_id, start_seq)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1129,7 +1220,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_my_tag(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_my_tag(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1139,7 +1230,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_my_tags(&self, ids: Vec<i64>) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_my_tags(ids.iter().map(|i| i).collect())
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1149,7 +1240,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_my_tag_content(&self, my_tag_id: i64, content_id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_my_tag_content(my_tag_id, content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1159,7 +1250,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_my_tag_contents(&self, ids: Vec<(i64, i64)>) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_my_tag_contents(ids.iter().map(|i| i).collect())
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1169,7 +1260,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_playlists(&self) -> Result<Vec<Playlist>> {
         let res = self
-            .inner
+            .db()?
             .get_playlists()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1179,7 +1270,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_playlist_children(&self, id: i64) -> Result<Vec<Playlist>> {
         let res = self
-            .inner
+            .db()?
             .get_playlist_children(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1189,7 +1280,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_playlist_contents(&self, id: i64) -> Result<Vec<Content>> {
         let res = self
-            .inner
+            .db()?
             .get_playlist_contents(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1199,7 +1290,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_playlist_by_id(&self, id: i64) -> Result<Option<Playlist>> {
         let res = self
-            .inner
+            .db()?
             .get_playlist_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1209,7 +1300,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_playlist(&self, playlist: NewPlaylist) -> Result<Playlist> {
         let res = self
-            .inner
+            .db()?
             .insert_playlist(playlist)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1224,7 +1315,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<Playlist> {
         let res = self
-            .inner
+            .db()?
             .create_playlist(name, parent_id, seq)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1239,7 +1330,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<Playlist> {
         let res = self
-            .inner
+            .db()?
             .create_playlist_folder(name, parent_id, seq)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1249,7 +1340,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn rename_playlist(&self, playlist_id: i64, name: String) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .rename_playlist(playlist_id, &name)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1264,7 +1355,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .move_playlist(playlist_id, parent_id.as_ref(), seq)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1279,7 +1370,7 @@ impl JsOneLibrary {
         start_seq: Option<i32>,
     ) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .move_playlists(
                 playlist_ids.iter().map(|i| i).collect(),
                 parent_id,
@@ -1293,7 +1384,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_playlist(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_playlist(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1303,7 +1394,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_playlists(&self, ids: Vec<i64>) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_playlists(ids.iter().map(|i| i).collect())
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1319,7 +1410,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<PlaylistContent> {
         let res = self
-            .inner
+            .db()?
             .create_playlist_content(playlist_id, content_id, seq)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1335,7 +1426,7 @@ impl JsOneLibrary {
         seq: Option<i32>,
     ) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .move_playlist_content(playlist_id, content_id, seq)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1351,7 +1442,7 @@ impl JsOneLibrary {
         start_seq: Option<i32>,
     ) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .move_playlist_contents(ids.iter().map(|i| i).collect(), start_seq)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1361,7 +1452,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_playlist_content(&self, playlist_id: i64, content_id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_playlist_content(playlist_id, content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1371,7 +1462,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_playlist_contents(&self, ids: Vec<(i64, i64)>) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_playlist_contents(ids.iter().map(|i| i).collect())
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1381,7 +1472,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_properties(&self) -> Result<Vec<Property>> {
         let res = self
-            .inner
+            .db()?
             .get_properties()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1391,7 +1482,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_property_by_device(&self, device_name: String) -> Result<Option<Property>> {
         let res = self
-            .inner
+            .db()?
             .get_property_by_device(&device_name)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1401,7 +1492,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_first_property(&self) -> Result<Option<Property>> {
         let res = self
-            .inner
+            .db()?
             .get_first_property()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1411,7 +1502,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_property(&self, property: Property) -> Result<Property> {
         let res = self
-            .inner
+            .db()?
             .insert_property(property)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1425,7 +1516,7 @@ impl JsOneLibrary {
         my_tag_master_dbid: i64,
     ) -> Result<Property> {
         let res = self
-            .inner
+            .db()?
             .create_property(device_name, my_tag_master_dbid)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1435,7 +1526,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_property(&self, property: Property) -> Result<Property> {
         let res = self
-            .inner
+            .db()?
             .update_property(property)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1445,7 +1536,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_property(&self, device_name: String) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_property(&device_name)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1455,7 +1546,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_recommend_likes(&self) -> Result<Vec<RecommendedLike>> {
         let res = self
-            .inner
+            .db()?
             .get_recommend_likes()
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1469,7 +1560,7 @@ impl JsOneLibrary {
         content_id_2: i64,
     ) -> Result<Option<RecommendedLike>> {
         let res = self
-            .inner
+            .db()?
             .get_recommend_like_by_id(content_id_1, content_id_2)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1482,7 +1573,7 @@ impl JsOneLibrary {
         content_id: i64,
     ) -> Result<Vec<RecommendedLike>> {
         let res = self
-            .inner
+            .db()?
             .get_recommend_like_by_content_id(content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1492,7 +1583,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_recommend_like_contents(&self, content_id: i64) -> Result<Vec<i64>> {
         let res = self
-            .inner
+            .db()?
             .get_recommend_like_contents(content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1505,7 +1596,7 @@ impl JsOneLibrary {
         recommend_like: RecommendedLike,
     ) -> Result<RecommendedLike> {
         let res = self
-            .inner
+            .db()?
             .insert_recommend_like(recommend_like)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1520,7 +1611,7 @@ impl JsOneLibrary {
         rating: Option<i32>,
     ) -> Result<RecommendedLike> {
         let res = self
-            .inner
+            .db()?
             .create_recommend_like(content_id_1, content_id_2, rating)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1533,7 +1624,7 @@ impl JsOneLibrary {
         recommend_like: RecommendedLike,
     ) -> Result<RecommendedLike> {
         let res = self
-            .inner
+            .db()?
             .update_recommend_like(recommend_like)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1543,7 +1634,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_recommend_like(&self, content_id_1: i64, content_id_2: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_recommend_like(content_id_1, content_id_2)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1553,7 +1644,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_recommend_like_by_content(&self, content_id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_recommend_like_by_content(content_id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)
@@ -1562,7 +1653,7 @@ impl JsOneLibrary {
     /// Queries all records from the `sort` table.
     #[napi]
     pub fn get_sorts(&self) -> Result<Vec<Sort>> {
-        let res = self.inner.get_sorts().map_err(crate::util::binding_error)?;
+        let res = self.db()?.get_sorts().map_err(crate::util::binding_error)?;
         Ok(res)
     }
 
@@ -1570,7 +1661,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn get_sort_by_id(&self, id: i64) -> Result<Option<Sort>> {
         let res = self
-            .inner
+            .db()?
             .get_sort_by_id(id)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1580,7 +1671,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn insert_sort(&self, sort: NewSort) -> Result<Sort> {
         let res = self
-            .inner
+            .db()?
             .insert_sort(sort)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1595,7 +1686,7 @@ impl JsOneLibrary {
         is_visible: Option<i32>,
     ) -> Result<Sort> {
         let res = self
-            .inner
+            .db()?
             .create_sort(menu_item_id, seq, is_visible)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1605,7 +1696,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn update_sort(&self, sort: Sort) -> Result<Sort> {
         let res = self
-            .inner
+            .db()?
             .update_sort(sort)
             .map_err(crate::util::binding_error)?;
         Ok(res)
@@ -1615,7 +1706,7 @@ impl JsOneLibrary {
     #[napi]
     pub fn delete_sort(&self, id: i64) -> Result<u32> {
         let res = self
-            .inner
+            .db()?
             .delete_sort(id)
             .map_err(crate::util::binding_error)?;
         Ok(res as u32)

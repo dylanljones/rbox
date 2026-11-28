@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Dylan Jones
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Track relocation preserves each analysis file's embedded path convention.
+//! Track relocation keeps database filenames and embedded analysis paths consistent.
 
 use rbox_anlz::Anlz;
 use rbox_core::{locate::LocationSource, LibraryLocation, PathExt};
@@ -28,6 +28,7 @@ fn preserves_anlz_path_formats(#[case] version: usize) -> anyhow::Result<()> {
     let mut conn = db.pool.get()?;
     let mut content = DjmdContent::all(&mut conn)?.remove(0);
     content.analysis_data_path = Some("/ANLZ0000.DAT".into());
+    content.file_name_l = Some("old.mp3".into());
     let content = content.update(&mut conn)?;
     drop(conn);
 
@@ -66,13 +67,42 @@ fn preserves_anlz_path_formats(#[case] version: usize) -> anyhow::Result<()> {
             Some("?/renamed track.mp3")
         );
         let mut conn = db.pool.get()?;
-        assert_eq!(
-            DjmdContent::find(&mut conn, &content.id)?
-                .unwrap()
-                .folder_path
-                .as_deref(),
-            Some(full_path.as_str())
-        );
+        let updated = DjmdContent::find(&mut conn, &content.id)?.unwrap();
+        assert_eq!(updated.folder_path.as_deref(), Some(full_path.as_str()));
+        assert_eq!(updated.file_name_l.as_deref(), Some("renamed track.mp3"));
+        assert_eq!(updated.file_name_s, content.file_name_s);
+        assert_eq!(updated.title, content.title);
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(6)]
+#[case(7)]
+fn set_path_updates_the_basename_for_either_separator_style(
+    #[case] version: usize,
+) -> anyhow::Result<()> {
+    let fixture = setup_master_db_path(version);
+    let db = MasterDb::new(fixture.path())?;
+    let mut conn = db.pool.get()?;
+    let original = DjmdContent::all(&mut conn)?.remove(0);
+    for (path, filename) in [
+        ("/Music/renamed 日本語.mp3", "renamed 日本語.mp3"),
+        (r"C:\Music\renamed track.flac", "renamed track.flac"),
+        (r"C:\Music/mixed\renamed.wav", "renamed.wav"),
+        ("filename-only.aiff", "filename-only.aiff"),
+    ] {
+        assert_eq!(DjmdContent::set_path(&mut conn, &original.id, path)?, 1);
+        let updated = DjmdContent::find(&mut conn, &original.id)?.unwrap();
+        assert_eq!(updated.folder_path.as_deref(), Some(path));
+        assert_eq!(updated.file_name_l.as_deref(), Some(filename));
+        assert_eq!(updated.file_name_s, original.file_name_s);
+        assert_eq!(updated.title, original.title);
+    }
+    let before = DjmdContent::find(&mut conn, &original.id)?.unwrap();
+    for path in ["", "/", "\\"] {
+        assert!(DjmdContent::set_path(&mut conn, &original.id, path).is_err());
+        assert_eq!(DjmdContent::find(&mut conn, &original.id)?.unwrap(), before);
     }
     Ok(())
 }

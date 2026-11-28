@@ -3519,22 +3519,44 @@ export declare const enum TrackSource {
   /** OneLibrary / Device Library Plus. */
   OneLib = 3
 }
-/** Stored Rekordbox codes for HistoryType. */
-export declare const enum HistoryType {
-  List = 0,
-  Folder = 1
+/**
+ * Journal policy applied when opening or creating a database.
+ *
+ * Initialize persistent mode changes before building a pool to avoid competing
+ * changes. Connection-local rollback modes still need setting on each handle.
+ * Read-only connections must use [`JournalMode::Preserve`].
+ */
+export declare const enum JournalMode {
+  /** Leave the existing journal mode unchanged. */
+  Preserve = 0,
+  /** Delete the rollback journal after committing; suitable for new exports. */
+  Delete = 1,
+  /** Truncate the rollback journal after committing. */
+  Truncate = 2,
+  /** Retain the rollback journal and invalidate its header after committing. */
+  Persist = 3,
+  /** Use write-ahead logging, which can keep committed data in a sidecar file. */
+  Wal = 4
 }
 
-/** Stored Rekordbox codes for HotCueBanklistType. */
-export declare const enum HotCueBanklistType {
-  List = 0,
-  Folder = 1
+/** Whether opening a database permits writes or creation. */
+export declare const enum OpenMode {
+  /** Open an existing database for reading only. */
+  ReadOnly = 0,
+  /** Open an existing database for reading and writing; do not create it. */
+  ReadWrite = 1,
+  /** Open a database for reading and writing, creating it if missing. */
+  ReadWriteCreate = 2
 }
 
-/** Stored Rekordbox codes for MyTagType. */
-export declare const enum MyTagType {
-  List = 0,
-  Folder = 1
+/** Synchronization policy for writable connections. */
+export declare const enum Synchronous {
+  /** Reduce synchronization overhead. In WAL mode, power loss can undo commits. */
+  Normal = 0,
+  /** Synchronize each commit in WAL mode. */
+  Full = 1,
+  /** Add directory synchronization for DELETE journals; equivalent to FULL in WAL. */
+  Extra = 2
 }
 /**
  * A detached album from the standard database.
@@ -5389,6 +5411,31 @@ export declare class MasterDb {
   static fromLocation(location: LibraryLocation): MasterDb
   /** Open the default Rekordbox `master.db` database. */
   static open(): MasterDb
+  /**
+   * Open an existing master database with explicit SQL connection options.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static newWithOpenOptions(path: string, openOptions: ConnectionOptions): MasterDb
+  /**
+   * Open library paths from RekordboxOptions with explicit SQL connection options.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static fromOptionsWithOpenOptions(options: JsRekordboxOptions, openOptions: ConnectionOptions): MasterDb
+  /**
+   * Open a selected library with SQL connection options, without rediscovery.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static fromLocationWithOpenOptions(location: LibraryLocation, openOptions: ConnectionOptions): MasterDb
+  /**
+   * Discover and open the default master database with explicit SQL connection options.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static openWithOpenOptions(openOptions: ConnectionOptions): MasterDb
+  /**
+   * Close this handler and release its database connection pool immediately.
+   * Calling close again is harmless. Subsequent operations raise an error.
+   */
+  close(): void
   /** Sets the unsafe writes flag for the database. */
   setUnsafeWrites(unsafeWrites: boolean): void
   /** Returns the path to the configured share directory. */
@@ -5473,7 +5520,7 @@ export declare class MasterDb {
   getTrackById(id: string): Track | null
   /** Load matching tracks; missing IDs are omitted and duplicates collapsed. */
   getTracksByIds(ids: Array<string>): Array<Track>
-  /** Load a resolved track by file path, accepting either separator style. */
+  /** Load a resolved track by file path, matching Unix and Windows stored forms. */
   getTrackByPath(path: string): Track | null
   /**
    * Load a detached content snapshot with all supported direct relationships.
@@ -5519,7 +5566,7 @@ export declare class MasterDb {
   updateContentLabel(id: string, name: string): number
   /** Update the content key name. */
   updateContentKey(id: string, name: string): number
-  /** Updates the file path of a content entry in the database. */
+  /** Updates the file path and filename of a content entry in the database. */
   updateContentPath(contentId: string, path: string): number
   /** Retrieves all entries from the `djmdCue` table. */
   getCues(): Array<DjmdCue>
@@ -5709,7 +5756,7 @@ export declare class OneLibrary {
   getTrackById(id: number): Track | null
   /** Load matching tracks in ID order, omitting missing and duplicate IDs. */
   getTracksByIds(ids: Array<number>): Array<Track>
-  /** Load a shared track by stored path, accepting either separator style. */
+  /** Load a shared track by file path, matching Unix and Windows stored forms. */
   getTrackByPath(path: string): Track | null
   /** Open exportLibrary.db in the supplied directory, usually PIONEER/rekordbox. */
   constructor(directory: string)
@@ -5719,6 +5766,31 @@ export declare class OneLibrary {
   static create(path: string, myTagMasterDbid: number): OneLibrary
   /** Create a new OneLibrary database if it does not exist, otherwise return the existing one. */
   static createIfNotExists(path: string, myTagMasterDbid: number): OneLibrary
+  /**
+   * Open exportLibrary.db in a directory with explicit SQL connection options.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static newWithOpenOptions(directory: string, openOptions: ConnectionOptions): OneLibrary
+  /**
+   * Open an existing OneLibrary file with explicit SQL connection options.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static fromPathWithOpenOptions(path: string, openOptions: ConnectionOptions): OneLibrary
+  /**
+   * Initialize a OneLibrary file. Creating a missing file requires ReadWriteCreate.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static createWithOpenOptions(path: string, myTagMasterDbid: number, openOptions: ConnectionOptions): OneLibrary
+  /**
+   * Create or open a OneLibrary file with SQL options, preserving existing properties.
+   * Options apply to every pooled connection; an omitted key uses the handler default.
+   */
+  static createIfNotExistsWithOpenOptions(path: string, myTagMasterDbid: number, openOptions: ConnectionOptions): OneLibrary
+  /**
+   * Close this handler and release its database connection pool immediately.
+   * Calling close again is harmless. Subsequent operations raise an error.
+   */
+  close(): void
   /**
    * Load a detached album snapshot with all supported direct relationships.
    * Related rows are shallow snapshots; changes require explicit model updates.
@@ -6390,6 +6462,29 @@ export declare const enum ChannelFaderCurveLongFader {
   Exponential = 'Exponential',
   Smooth = 'Smooth',
   Linear = 'Linear'
+}
+
+/**
+ * SQL connection settings. Omitted or undefined fields use Rust defaults.
+ * Handlers copy these settings and supply their standard key when key is omitted.
+ */
+export interface ConnectionOptions {
+  /** Access mode; defaults to ReadWrite, which requires an existing file. */
+  openMode?: OpenMode
+  /** SQLCipher passphrase. Omit to use the handler's standard database key. */
+  key?: string
+  /** Lock timeout in whole milliseconds, from 0 to 2147483647; defaults to 5000. */
+  busyTimeoutMs?: number
+  /** Enforce foreign-key constraints; defaults to true. */
+  foreignKeys?: boolean
+  /** Journal policy; defaults to Preserve. ReadOnly requires Preserve. */
+  journalMode?: JournalMode
+  /** Write synchronization policy; defaults to Extra. */
+  synchronous?: Synchronous
+  /** Request full filesystem synchronization where supported. */
+  fullfsync?: boolean
+  /** Permit dirty reads where supported; defaults to false. */
+  readUncommitted?: boolean
 }
 
 /** Create a library track with empty database identifiers. */

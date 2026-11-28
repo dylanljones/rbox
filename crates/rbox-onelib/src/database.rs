@@ -26,7 +26,7 @@
 //!
 
 use diesel::Connection;
-use rbox_core::{PathExt, Track};
+use rbox_core::Track;
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -41,8 +41,12 @@ use crate::error::{Error, Result};
 use crate::models::*;
 
 /// Create a new device library plus database at the specified path and initialize it with default data.
-fn create(url: &str, my_tag_master_dbid: i64, options: &ConnectionOptions) -> Result<()> {
-    let mut conn = establish_connection(url, options)?;
+fn create(
+    path: impl AsRef<Path>,
+    my_tag_master_dbid: i64,
+    options: &ConnectionOptions,
+) -> Result<()> {
+    let mut conn = establish_connection(path, options)?;
     // create tables and indexes for the One Library database schema.
     // This also populates the DB with some default values.
     initialize_schema(&mut conn)?;
@@ -61,20 +65,57 @@ pub struct OneLibrary {
 }
 
 impl OneLibrary {
-    /// Open `exportLibrary.db` in the supplied directory.
+    /// Open `exportLibrary.db` in a directory with explicit SQL connection options.
     ///
     /// Pass the database directory, usually `PIONEER/rekordbox`, not the USB root.
-    /// Use [`Self::from_path`] to open an explicit database filename.
-    pub fn new<P: AsRef<OsStr>>(directory: P) -> Result<Self> {
-        Self::from_path(Path::new(&directory).join("exportLibrary.db"))
+    /// Opens its `exportLibrary.db` file through [`Self::from_path_with_open_options`],
+    /// which applies `open_options` to every pooled connection and requires an
+    /// existing file. Use that method directly for an explicit database filename.
+    pub fn new_with_open_options<P: AsRef<OsStr>>(
+        directory: P,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
+        Self::from_path_with_open_options(
+            Path::new(&directory).join("exportLibrary.db"),
+            open_options,
+        )
     }
 
-    /// Open an existing OneLibrary database at an explicit file path.
+    /// Open `exportLibrary.db` in a directory with default SQL connection options.
+    ///
+    /// Calls [`Self::new_with_open_options`] with [`ConnectionOptions::default`],
+    /// using read-write access and the standard OneLibrary key. The file must
+    /// already exist. See that method for the directory convention, or use
+    /// [`Self::from_path`] to open an explicit database filename.
+    pub fn new<P: AsRef<OsStr>>(directory: P) -> Result<Self> {
+        Self::new_with_open_options(directory, &ConnectionOptions::default())
+    }
+
+    /// Open an existing OneLibrary file with explicit SQL connection options.
     ///
     /// The filename may differ from `exportLibrary.db`. Missing paths and
     /// directories return [`Error::FileNotFound`]; I/O and connection errors
-    /// propagate. This does not create a database.
-    pub fn from_path<P: AsRef<OsStr>>(path: P) -> Result<Self> {
+    /// propagate. This does not create a database, even with a create-capable
+    /// open mode.
+    ///
+    /// Options apply to every pooled connection and are not modified. If `key`
+    /// is `None`, the standard OneLibrary key is used.
+    ///
+    /// ```no_run
+    /// use rbox_db::{ConnectionOptions, OpenMode};
+    /// use rbox_onelib::OneLibrary;
+    ///
+    /// let options = ConnectionOptions {
+    ///     open_mode: OpenMode::ReadOnly,
+    ///     ..Default::default()
+    /// };
+    /// let db = OneLibrary::from_path_with_open_options("exportLibrary.db", &options)?;
+    /// # Ok::<(), rbox_onelib::Error>(())
+    /// ```
+    pub fn from_path_with_open_options<P: AsRef<OsStr>>(
+        path: P,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
         let path = Path::new(&path);
         match std::fs::metadata(path) {
             Ok(metadata) if metadata.is_file() => (),
@@ -85,29 +126,92 @@ impl OneLibrary {
             Err(error) => return Err(error.into()),
         }
         Ok(Self {
-            pool: create_connection_pool(path, &ConnectionOptions::default(), 8)?,
+            pool: create_connection_pool(path, open_options, 8)?,
         })
     }
 
-    /// Create a new OneLibrary database at an explicit file path.
-    pub fn create<P: AsRef<OsStr>>(path: P, my_tag_master_dbid: i64) -> Result<Self> {
-        let path = Path::new(&path);
-        create(
-            path.to_str().unwrap(),
-            my_tag_master_dbid,
-            &ConnectionOptions::default(),
-        )?;
-        Self::from_path(path)
+    /// Open an existing OneLibrary file with default SQL connection options.
+    ///
+    /// Calls [`Self::from_path_with_open_options`] with [`ConnectionOptions::default`],
+    /// using read-write access and the standard OneLibrary key. See that method
+    /// for path requirements and errors. This does not create a database.
+    pub fn from_path<P: AsRef<OsStr>>(path: P) -> Result<Self> {
+        Self::from_path_with_open_options(path, &ConnectionOptions::default())
     }
 
-    /// Create a database at an explicit file path, or open it if it already exists.
-    pub fn create_if_not_exists<P: AsRef<OsStr>>(path: P, my_tag_master_dbid: i64) -> Result<Self> {
+    /// Create and initialize a OneLibrary file with explicit SQL connection options.
+    ///
+    /// Initializes the embedded schema and default data, including a property row
+    /// with the supplied `my_tag_master_dbid`. This does not migrate existing schemas.
+    /// Use [`Self::create_if_not_exists_with_open_options`] to open an existing
+    /// database without initializing it again.
+    ///
+    /// The same options apply during initialization and to every pooled connection.
+    /// To create a missing file, use [`ConnectionOptions::for_export`] or set
+    /// `open_mode` to [`rbox_db::OpenMode::ReadWriteCreate`]. Options are not modified;
+    /// an omitted key uses the standard OneLibrary key.
+    ///
+    /// ```no_run
+    /// use rbox_db::ConnectionOptions;
+    /// use rbox_onelib::OneLibrary;
+    ///
+    /// let db = OneLibrary::create_with_open_options(
+    ///     "exportLibrary.db", 42, &ConnectionOptions::for_export(),
+    /// )?;
+    /// # Ok::<(), rbox_onelib::Error>(())
+    /// ```
+    pub fn create_with_open_options<P: AsRef<OsStr>>(
+        path: P,
+        my_tag_master_dbid: i64,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
+        let path = Path::new(&path);
+        create(path, my_tag_master_dbid, open_options)?;
+        Self::from_path_with_open_options(path, open_options)
+    }
+
+    /// Initialize a OneLibrary database with default SQL connection options.
+    ///
+    /// Calls [`Self::create_with_open_options`] with [`ConnectionOptions::default`].
+    /// The default read-write mode requires an existing file. To create a missing
+    /// file, call that variant with [`ConnectionOptions::for_export`] instead.
+    pub fn create<P: AsRef<OsStr>>(path: P, my_tag_master_dbid: i64) -> Result<Self> {
+        Self::create_with_open_options(path, my_tag_master_dbid, &ConnectionOptions::default())
+    }
+
+    /// Create or open a OneLibrary file with explicit SQL connection options.
+    ///
+    /// Existing files are opened with [`Self::from_path_with_open_options`], without
+    /// changing their schema or properties; `my_tag_master_dbid` is ignored in
+    /// that case. Missing files are initialized with [`Self::create_with_open_options`]
+    /// and require a create-capable open mode, such as the one selected by
+    /// [`ConnectionOptions::for_export`]. The supplied options are used for both
+    /// initialization and pooled connections.
+    pub fn create_if_not_exists_with_open_options<P: AsRef<OsStr>>(
+        path: P,
+        my_tag_master_dbid: i64,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
         let path = Path::new(&path);
         if path.exists() {
-            Self::from_path(path)
+            Self::from_path_with_open_options(path, open_options)
         } else {
-            Self::create(path, my_tag_master_dbid)
+            Self::create_with_open_options(path, my_tag_master_dbid, open_options)
         }
+    }
+
+    /// Open or initialize a OneLibrary database with default SQL connection options.
+    ///
+    /// Calls [`Self::create_if_not_exists_with_open_options`] with
+    /// [`ConnectionOptions::default`], whose read-write mode rejects missing files.
+    /// To permit creation, call that variant with [`ConnectionOptions::for_export`].
+    /// `my_tag_master_dbid` is used only during initialization.
+    pub fn create_if_not_exists<P: AsRef<OsStr>>(path: P, my_tag_master_dbid: i64) -> Result<Self> {
+        Self::create_if_not_exists_with_open_options(
+            path,
+            my_tag_master_dbid,
+            &ConnectionOptions::default(),
+        )
     }
 
     // -- Album ------------------------------------------------------------------------------------
@@ -361,16 +465,12 @@ impl OneLibrary {
 
     /// Load a shared track by its stored path, or `None` if absent.
     ///
-    /// Backslashes are converted to forward slashes without accessing the file;
-    /// the path must otherwise match exactly. See [`Self::get_tracks`] for errors.
+    /// Checks both Unix and Windows stored path forms without accessing the file.
+    /// Matching is otherwise exact; the Unix form takes precedence.
+    /// See [`Self::get_tracks`] for errors.
     pub fn get_track_by_path(&self, path: &str) -> Result<Option<Track>> {
-        let path = Path::new(path).to_unix();
         Ok(self
-            .read_tracks(|conn| {
-                Ok(Content::find_by_path(conn, &path.to_string_lossy())?
-                    .into_iter()
-                    .collect())
-            })?
+            .read_tracks(|conn| Ok(Content::find_by_path(conn, path)?.into_iter().collect()))?
             .pop())
     }
 
