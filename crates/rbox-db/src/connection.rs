@@ -116,7 +116,7 @@ pub struct ConnectionOptions {
     pub synchronous: Synchronous,
     /// Request full filesystem synchronization where supported (macOS).
     ///
-    /// Defaults to `true` on macOS and `false` elsewhere. When enabled, it also
+    /// Defaults to `false`. When enabled, it also
     /// covers checkpoints, so no separate checkpoint synchronization option is needed.
     pub fullfsync: bool,
     /// Permit dirty reads where SQLite supports them. Defaults to `false`.
@@ -132,7 +132,7 @@ impl Default for ConnectionOptions {
             foreign_keys: true,
             journal_mode: Default::default(),
             synchronous: Default::default(),
-            fullfsync: cfg!(target_os = "macos"),
+            fullfsync: false,
             read_uncommitted: false,
         }
     }

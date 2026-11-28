@@ -74,13 +74,31 @@ pub struct MasterDb {
 }
 
 impl MasterDb {
-    /// Open a Rekordbox database specified by path.
+    /// Open a Rekordbox database at a path with explicit SQL connection options.
     ///
-    /// The path must be a valid Rekordbox database file. The function will try to locate the
-    /// `share` directory and the `masterPlaylist6.xml` file in the same directory as the database
-    /// file. If they are not found, the database can still be used, however, some features such as
-    /// playlist management and locating analysis files will return errors.
-    pub fn new<P: AsRef<OsStr>>(path: P) -> Result<Self> {
+    /// The database must already exist, even with a create-capable open mode.
+    /// Looks for a `share` directory and `masterPlaylists6.xml` beside the database.
+    /// Missing auxiliary paths do not prevent opening, but operations that require
+    /// them, such as locating analysis files or managing playlist XML, return errors.
+    ///
+    /// The options apply to every pooled connection. If `key` is `None`, the
+    /// standard master database key is used without modifying `open_options`.
+    ///
+    /// ```no_run
+    /// use rbox_db::{ConnectionOptions, OpenMode};
+    /// use rbox_masterdb::MasterDb;
+    ///
+    /// let options = ConnectionOptions {
+    ///     open_mode: OpenMode::ReadOnly,
+    ///     ..Default::default()
+    /// };
+    /// let db = MasterDb::new_with_open_options("master.db", &options)?;
+    /// # Ok::<(), rbox_masterdb::Error>(())
+    /// ```
+    pub fn new_with_open_options<P: AsRef<OsStr>>(
+        path: P,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
         let path_obj = Path::new(&path);
         if !path_obj.exists() {
             return Err(rbox_core::error::Error::FileNotFound(path_obj.to_path_buf()).into());
@@ -100,18 +118,35 @@ impl MasterDb {
         };
 
         Ok(Self {
-            pool: create_connection_pool(path_obj, &ConnectionOptions::default(), 8)?,
+            pool: create_connection_pool(path_obj, open_options, 8)?,
             share_dir: share_dir_str,
             plxml_path: pl_xml_path_str,
             unsafe_writes: false,
         })
     }
 
-    /// Open the Rekordbox database specified by the options [`RekordboxOptions`]
+    /// Open a Rekordbox database at a path with default SQL connection options.
     ///
-    /// The options specified by the user must be valid. The `master.db` file, the `share` directory
-    /// and the `masterPlaylist6.xml` file will be extracted from the options.
-    pub fn from_options(options: &RekordboxOptions) -> Result<Self> {
+    /// Calls [`Self::new_with_open_options`] with [`ConnectionOptions::default`],
+    /// using read-write access and the standard master database key. See that
+    /// method for database path requirements and auxiliary-file discovery.
+    pub fn new<P: AsRef<OsStr>>(path: P) -> Result<Self> {
+        Self::new_with_open_options(path, &ConnectionOptions::default())
+    }
+
+    /// Open the database specified by [`RekordboxOptions`] with SQL connection options.
+    ///
+    /// Uses `options.db_path` for the database and `options.analysis_root` for share
+    /// data, and locates `masterPlaylists6.xml` beside the database. Auxiliary paths
+    /// are stored without checking their existence; `settings_root` is not used.
+    ///
+    /// `open_options` configures every pooled connection; an omitted key uses the
+    /// standard master database key. Options are not modified. A create-capable
+    /// open mode can create a file, but does not initialize a master database schema.
+    pub fn from_options_with_open_options(
+        options: &RekordboxOptions,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
         let share_dir = options.analysis_root.normalize();
         let plxml_path = options
             .get_db_dir()
@@ -119,26 +154,52 @@ impl MasterDb {
             .normalize();
 
         Ok(Self {
-            pool: create_connection_pool(&options.db_path, &ConnectionOptions::default(), 8)?,
+            pool: create_connection_pool(&options.db_path, open_options, 8)?,
             share_dir: Some(share_dir),
             plxml_path: Some(plxml_path),
             unsafe_writes: false,
         })
     }
 
-    /// Open the default Rekordbox `master.db` database.
+    /// Open the database specified by [`RekordboxOptions`] with default SQL options.
     ///
-    /// The default location of the `master.db` file is determined by the [`locate_library`] method.
-    pub fn open() -> Result<Self> {
-        Self::from_location(&locate_library()?)
+    /// Calls [`Self::from_options_with_open_options`] with [`ConnectionOptions::default`],
+    /// using read-write access and the standard master database key. The database
+    /// file must exist. See that method for how library paths are taken from `options`.
+    pub fn from_options(options: &RekordboxOptions) -> Result<Self> {
+        Self::from_options_with_open_options(options, &ConnectionOptions::default())
     }
 
-    /// Open the database selected by discovery without running discovery again.
+    /// Open the default master database with explicit SQL connection options.
+    ///
+    /// Discovers the library with [`locate_library`], then opens it with
+    /// [`Self::from_location_with_open_options`].
+    pub fn open_with_open_options(open_options: &ConnectionOptions) -> Result<Self> {
+        Self::from_location_with_open_options(&locate_library()?, open_options)
+    }
+
+    /// Open the default Rekordbox `master.db` with default SQL connection options.
+    ///
+    /// Calls [`Self::open_with_open_options`] with [`ConnectionOptions::default`],
+    /// discovering the library with [`locate_library`] and using read-write access
+    /// with the standard master database key.
+    pub fn open() -> Result<Self> {
+        Self::open_with_open_options(&ConnectionOptions::default())
+    }
+
+    /// Open an explicitly located library with SQL connection options.
     ///
     /// Rechecks the database file rather than trusting the snapshot's `available`
-    /// flag. Uses `analysis_root` for share data and locates `masterPlaylists6.xml`
-    /// beside the database. `settings_root` is not used by this handler.
-    pub fn from_location(location: &LibraryLocation) -> Result<Self> {
+    /// flag, without repeating discovery. The file must exist, even with a
+    /// create-capable open mode. Uses `analysis_root` for share data and locates
+    /// `masterPlaylists6.xml` beside the database; `settings_root` is not used.
+    ///
+    /// `open_options` applies to every pooled connection and is not modified.
+    /// An omitted key uses the standard master database key.
+    pub fn from_location_with_open_options(
+        location: &LibraryLocation,
+        open_options: &ConnectionOptions,
+    ) -> Result<Self> {
         match std::fs::metadata(&location.db_path) {
             Ok(metadata) if metadata.is_file() => (),
             Ok(_) => {
@@ -156,11 +217,20 @@ impl MasterDb {
             .join("masterPlaylists6.xml")
             .normalize();
         Ok(Self {
-            pool: create_connection_pool(&location.db_path, &ConnectionOptions::default(), 8)?,
+            pool: create_connection_pool(&location.db_path, open_options, 8)?,
             share_dir: Some(location.analysis_root.normalize()),
             plxml_path: Some(plxml_path),
             unsafe_writes: false,
         })
+    }
+
+    /// Open an explicitly located library with default SQL connection options.
+    ///
+    /// Calls [`Self::from_location_with_open_options`] with [`ConnectionOptions::default`],
+    /// using read-write access and the standard master database key. See that
+    /// method for file validation and auxiliary paths. Discovery is not repeated.
+    pub fn from_location(location: &LibraryLocation) -> Result<Self> {
+        Self::from_location_with_open_options(location, &ConnectionOptions::default())
     }
 
     /// Sets the unsafe writes flag for the database.
