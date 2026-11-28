@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 authors = ["Dylan Jones <dylanljones@proton.me>"]
 license = "GPL-3.0-only"
 repository = "https://github.com/dylanljones/rbox"
