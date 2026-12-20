@@ -64,13 +64,56 @@ fn looks_up_both_stored_path_formats(#[case] version: usize) -> anyhow::Result<(
             );
         }
     }
-    // Path components are not collapsed; missing paths still return None/false.
+    // Stored paths are not normalized; missing paths still return None/false.
     for missing in ["relative/track.mp3", r"C:\missing\track.mp3"] {
         assert!(DjmdContent::find_by_path(&mut conn, missing)?.is_none());
         assert!(!DjmdContent::path_exists(&mut conn, missing)?);
         assert!(db.get_content_by_path(missing)?.is_none());
         assert!(db.get_track_by_path(missing)?.is_none());
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(6)]
+#[case(7)]
+fn looks_up_unnormalized_input(#[case] version: usize) -> anyhow::Result<()> {
+    let fixture = setup_master_db_path(version);
+    let db = MasterDb::new(fixture.path())?;
+    let mut conn = db.pool.get()?;
+    let mut rows = DjmdContent::all(&mut conn)?;
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    let clean = "/Users/dj/Music/track.mp3";
+    diesel::update(djmdContent::table.find(&rows[0].id))
+        .set(djmdContent::folder_path.eq(clean))
+        .execute(&mut conn)?;
+
+    for input in [
+        "//Users/dj/Music/track.mp3",
+        "/Users/dj//Music/track.mp3",
+        "/Users/dj/./x/../Music/track.mp3",
+        r"\\Users\dj\Music\track.mp3",
+    ] {
+        assert_eq!(
+            DjmdContent::find_by_path(&mut conn, input)?.unwrap().id,
+            rows[0].id
+        );
+        assert!(DjmdContent::path_exists(&mut conn, input)?);
+    }
+
+    // Exact stored match wins.
+    let doubled = "//Users/dj/Music/track.mp3";
+    diesel::update(djmdContent::table.find(&rows[1].id))
+        .set(djmdContent::folder_path.eq(doubled))
+        .execute(&mut conn)?;
+    assert_eq!(
+        DjmdContent::find_by_path(&mut conn, doubled)?.unwrap().id,
+        rows[1].id
+    );
+    assert_eq!(
+        DjmdContent::find_by_path(&mut conn, clean)?.unwrap().id,
+        rows[0].id
+    );
     Ok(())
 }
 

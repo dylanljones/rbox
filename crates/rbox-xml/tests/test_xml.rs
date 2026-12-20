@@ -111,6 +111,44 @@ fn test_get_track_location_encode() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Write `location` to a demo track; return the raw XML and the reloaded location.
+fn round_trip_location(location: &str) -> anyhow::Result<(String, String)> {
+    let path = setup_rekordbox_xml_path();
+    let out = NamedTempFile::new_in(get_temp_root_dir())?;
+    let track_id = "253529738";
+    let mut xml = RekordboxXml::load(path.path())?;
+    xml.get_track_by_id(track_id).unwrap().location = location.to_string();
+    xml.dump_copy(&out)?;
+
+    let raw = fs::read_to_string(out.path())?;
+    let mut reloaded = RekordboxXml::load(out.path())?;
+    let decoded = reloaded.get_track_by_id(track_id).unwrap().location.clone();
+
+    Ok((raw, decoded))
+}
+
+#[test]
+fn test_track_location_unix_path() -> anyhow::Result<()> {
+    let location = "/Users/dj/Music/Demo Track.mp3";
+    let (raw, decoded) = round_trip_location(location)?;
+
+    assert!(raw.contains(r#"Location="file://localhost/Users/dj/Music/Demo%20Track.mp3""#));
+    assert_eq!(decoded, location);
+
+    Ok(())
+}
+
+#[test]
+fn test_track_location_windows_path() -> anyhow::Result<()> {
+    let location = "C:/Music/Demo Track.mp3";
+    let (raw, decoded) = round_trip_location(location)?;
+
+    assert!(raw.contains(r#"Location="file://localhost/C:/Music/Demo%20Track.mp3""#));
+    assert_eq!(decoded, location);
+
+    Ok(())
+}
+
 #[test]
 fn test_get_track_by_location() -> anyhow::Result<()> {
     let path = setup_rekordbox_xml_path();

@@ -170,6 +170,15 @@ pub fn normalize_unix<P: AsRef<Path>>(path: P) -> PathBuf {
     to_unix(normalize(unix))
 }
 
+/// Path forms a lookup should match, most preferred first: exact and normalized, Unix then Windows.
+pub fn lookup_forms<P: AsRef<Path>>(path: P) -> [String; 4] {
+    let unix = to_unix(path.as_ref()).to_string_lossy().into_owned();
+    let normalized = normalize_unix(path.as_ref()).to_string_lossy().into_owned();
+    let windows = unix.replace('/', "\\");
+    let normalized_windows = normalized.replace('/', "\\");
+    [unix, normalized, windows, normalized_windows]
+}
+
 /// Return `true` if the path is normalized.
 ///
 /// # Quirk
@@ -335,5 +344,18 @@ mod tests {
 
         assert_eq!(path.to_unix(), path);
         assert_eq!(path.normalize_unix(), PathBuf::from("/Contents/Track.flac"));
+    }
+
+    #[test]
+    fn lookup_forms_include_exact_and_normalized_paths() {
+        assert_eq!(
+            lookup_forms(r"\\Users\dj\..\a.mp3"),
+            [
+                "//Users/dj/../a.mp3",
+                "/Users/a.mp3",
+                r"\\Users\dj\..\a.mp3",
+                r"\Users\a.mp3",
+            ]
+        );
     }
 }

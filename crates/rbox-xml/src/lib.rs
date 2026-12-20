@@ -143,14 +143,22 @@ fn octet_to_hex(arg: u8) -> String {
         .to_owned()
 }
 
-/// Convert a file name as std::path::Path into an URL in the file scheme.
+/// Prefix of Rekordbox track location URLs.
+const FILE_URI_PREFIX: &str = "file://localhost";
+
+/// Whether a URL path starts with a Windows drive, like `/C:/`.
+fn is_windows_drive_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':'
+}
+
+/// Convert a file path into a URL in the file scheme.
 ///
-/// The output is prefixed with `file://localhost/`.
-/// This returns Err if the given path is not absolute or, on Windows,
-/// if the prefix is not a disk prefix (e.g. C:) or a UNC prefix (\\).
+/// The output is prefixed with `file://localhost/`, without doubling a Unix root slash.
 fn encode_uri(s: impl AsRef<str>) -> String {
-    let mut s = s.as_ref().to_string();
-    s.insert_str(0, "file://localhost/");
+    let path = s.as_ref();
+    let separator = if path.starts_with('/') { "" } else { "/" };
+    let s = format!("{FILE_URI_PREFIX}{separator}{path}");
     regex_replace_all!(r"[^A-Za-z0-9_\-\.:/\\]", s.as_ref(), |seq: &str| {
         let mut r = String::new();
         for ch in seq.to_owned().bytes() {
@@ -163,6 +171,8 @@ fn encode_uri(s: impl AsRef<str>) -> String {
 }
 
 /// Assuming the URL is in the file scheme or similar, convert its path to a String.
+///
+/// Unix paths keep their leading `/`; Windows drive paths drop it.
 ///
 /// Note: This does not actually check the URL’s scheme, and may give nonsensical
 /// results for other schemes.
@@ -185,9 +195,14 @@ fn decode_uri(s: impl AsRef<str>) -> String {
     })
     .into_owned();
 
-    p.strip_prefix("file://localhost/")
-        .unwrap_or(s.as_ref())
-        .to_string()
+    match p
+        .strip_prefix(FILE_URI_PREFIX)
+        .filter(|path| path.starts_with('/'))
+    {
+        Some(path) if is_windows_drive_path(path) => path[1..].to_string(),
+        Some(path) => path.to_string(),
+        None => s.as_ref().to_string(),
+    }
 }
 
 fn serialize_location<S>(value: &String, serializer: S) -> std::result::Result<S::Ok, S::Error>
