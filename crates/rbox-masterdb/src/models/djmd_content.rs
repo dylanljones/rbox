@@ -29,6 +29,7 @@ use crate::error::Error as MasterDbError;
 use crate::schema::{
     djmdAlbum, djmdArtist, djmdColor, djmdContent, djmdGenre, djmdKey, djmdLabel, djmdProperty,
 };
+use rbox_core::pathlib::lookup_forms;
 use rbox_core::{PathExt, Track, TrackMetadata, TrackSource};
 use rbox_db::{load_related, Model, ModelInsert, ModelRelations, ModelUpdate};
 
@@ -491,18 +492,14 @@ impl DjmdContent {
         })
     }
 
-    /// Find a track by its Unix- or Windows-form stored file path.
-    ///
-    /// Only separators are converted; matching is otherwise exact and performs
-    /// no filesystem I/O. Prefer the Unix form, then the lowest ID for duplicates.
+    /// Find a track by exact or normalized path. Prefers an exact match, then the lowest ID.
     pub fn find_by_path(conn: &mut SqliteConnection, path: &str) -> QueryResult<Option<Self>> {
-        let unix_path = Path::new(path).to_unix();
-        let unix_path = unix_path.to_string_lossy();
-        let windows_path = unix_path.replace('/', "\\");
+        let forms = lookup_forms(path);
         Self::query()
-            .filter(djmdContent::folder_path.eq_any([unix_path.as_ref(), windows_path.as_str()]))
+            .filter(djmdContent::folder_path.eq_any(&forms))
             .order((
-                djmdContent::folder_path.eq(unix_path.as_ref()).desc(),
+                djmdContent::folder_path.eq(&forms[0]).desc(),
+                djmdContent::folder_path.eq(&forms[1]).desc(),
                 djmdContent::id.asc(),
             ))
             .first(conn)
@@ -522,14 +519,9 @@ impl DjmdContent {
         })?)
     }
 
-    /// Check whether a track exists with the Unix or Windows form of this path.
-    /// Only separators are converted; matching is otherwise exact.
+    /// Check whether a track exists with this exact or normalized path.
     pub fn path_exists(conn: &mut SqliteConnection, path: &str) -> QueryResult<bool> {
-        let unix_path = Path::new(path).to_unix();
-        let unix_path = unix_path.to_string_lossy();
-        let windows_path = unix_path.replace('/', "\\");
-        let query = Self::query()
-            .filter(djmdContent::folder_path.eq_any([unix_path.as_ref(), windows_path.as_str()]));
+        let query = Self::query().filter(djmdContent::folder_path.eq_any(lookup_forms(path)));
         diesel::dsl::select(diesel::dsl::exists(query)).get_result(conn)
     }
 

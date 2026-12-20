@@ -55,6 +55,45 @@ fn looks_up_both_stored_path_formats() -> anyhow::Result<()> {
 }
 
 #[test]
+fn looks_up_unnormalized_input() -> anyhow::Result<()> {
+    let fixture = setup_one_library_path();
+    let mut conn = establish_connection(fixture.path(), &ConnectionOptions::default())?;
+    let mut rows = Content::all(&mut conn)?;
+    rows.sort_by_key(|row| row.id);
+    let clean = "/Contents/Artist/track.mp3";
+    diesel::update(content::table.find(rows[0].id))
+        .set(content::path.eq(clean))
+        .execute(&mut conn)?;
+
+    for input in [
+        "//Contents/Artist/track.mp3",
+        "/Contents//Artist/track.mp3",
+        "/Contents/./x/../Artist/track.mp3",
+    ] {
+        assert_eq!(
+            Content::find_by_path(&mut conn, input)?.unwrap().id,
+            rows[0].id
+        );
+        assert!(Content::path_exists(&mut conn, input)?);
+    }
+
+    // Exact stored match wins.
+    let doubled = "//Contents/Artist/track.mp3";
+    diesel::update(content::table.find(rows[1].id))
+        .set(content::path.eq(doubled))
+        .execute(&mut conn)?;
+    assert_eq!(
+        Content::find_by_path(&mut conn, doubled)?.unwrap().id,
+        rows[1].id
+    );
+    assert_eq!(
+        Content::find_by_path(&mut conn, clean)?.unwrap().id,
+        rows[0].id
+    );
+    Ok(())
+}
+
+#[test]
 fn prefers_unix_when_both_forms_exist() -> anyhow::Result<()> {
     let fixture = setup_one_library_path();
     let db = OneLibrary::from_path(fixture.path())?;
